@@ -1,0 +1,124 @@
+import 'dart:math' as math;
+import 'package:flutter/material.dart';
+import 'package:cash_flow/core/theme/app_colors.dart';
+import 'package:cash_flow/core/utils/currency_formatter.dart';
+
+/// Lightweight custom-painted donut chart for category expense breakdown.
+class CategoryDonutChart extends StatelessWidget {
+  const CategoryDonutChart({
+    super.key,
+    required this.breakdown,
+    required this.totalExpense,
+  });
+
+  final Map<String, int> breakdown;
+  final int totalExpense;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label:
+          'Biểu đồ tỷ trọng chi tiêu, tổng chi ${CurrencyFormatter.formatVnd(totalExpense)}',
+      child: SizedBox(
+        height: 156,
+        width: 156,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            CustomPaint(
+              size: const Size(148, 148),
+              painter: _DonutPainter(
+                breakdown: breakdown,
+                total: totalExpense,
+                emptyColor:
+                    Theme.of(context).colorScheme.surfaceContainerHighest,
+              ),
+            ),
+            SizedBox(
+              width: 96,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'Tổng chi',
+                      style: Theme.of(context).textTheme.labelSmall,
+                    ),
+                    Text(
+                      CurrencyFormatter.formatVnd(totalExpense),
+                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                    if (breakdown.isNotEmpty)
+                      Text(
+                        '${breakdown.length} danh mục',
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          fontSize: 10,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DonutPainter extends CustomPainter {
+  const _DonutPainter({
+    required this.breakdown,
+    required this.total,
+    required this.emptyColor,
+  });
+
+  final Map<String, int> breakdown;
+  final int total;
+  final Color emptyColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = math.min(size.width, size.height) / 2 - 10;
+    const strokeWidth = 18.0;
+
+    final basePaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth
+      ..color = emptyColor;
+
+    if (total <= 0 || breakdown.isEmpty) {
+      canvas.drawCircle(center, radius, basePaint);
+      return;
+    }
+
+    var startAngle = -math.pi / 2;
+    for (final entry in breakdown.entries) {
+      final sweep = (entry.value / total) * 2 * math.pi;
+      final paint = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = strokeWidth
+        ..strokeCap = StrokeCap.butt
+        ..color = AppColors.categoryColor(entry.key);
+
+      canvas.drawArc(
+        Rect.fromCircle(center: center, radius: radius),
+        startAngle,
+        math.max(0.02, sweep - 0.04),
+        false,
+        paint,
+      );
+      startAngle += sweep;
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DonutPainter oldDelegate) =>
+      oldDelegate.total != total || oldDelegate.breakdown != breakdown;
+}

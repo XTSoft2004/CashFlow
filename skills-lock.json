@@ -1,0 +1,26 @@
+{
+  "skills": {
+    "flutter-adaptive-ui": {
+      "commit": "2fb67e384c6d91f32025bd96400d33b73f21bdc7",
+      "computedHash": "1ac519a23929e8c08ba30511f1bee1aea03195e797aadbd410ad087af7ff5c1a",
+      "skillPath": "flutter-adaptive-ui/SKILL.md",
+      "source": "MADTeacher/mad-agents-skills",
+      "sourceType": "github"
+    },
+    "flutter-visual-qa": {
+      "commit": "9355c1ab90ed870250fb3ba979321456ff7addda",
+      "computedHash": "65d29f6f416f1e5483491f038270eac613e6b2682fd97e1d0d35e99d9c5df04e",
+      "skillPath": "skills/flutter-visual-qa/SKILL.md",
+      "source": "musabekisakov-imj/flutter-design-engineer",
+      "sourceType": "github"
+    },
+    "mobile-responsiveness": {
+      "commit": "533b2fe8ab4b5b29d118d50c9fc78c13c48e4e7b",
+      "computedHash": "46778059d3ba0ed590d225a675c4755b445576abe4f056bb3125f779adeb19db",
+      "skillPath": "skills/mobile-responsiveness/SKILL.md",
+      "source": "hoodini/ai-agents-skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
