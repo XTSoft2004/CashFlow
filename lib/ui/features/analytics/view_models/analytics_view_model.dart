@@ -7,10 +7,7 @@ import 'package:cash_flow/domain/repositories/cash_entry_repository.dart';
 
 @immutable
 class BudgetProgressItem {
-  const BudgetProgressItem({
-    required this.budget,
-    required this.spentAmount,
-  });
+  const BudgetProgressItem({required this.budget, required this.spentAmount});
 
   final BudgetLimit budget;
   final int spentAmount;
@@ -22,7 +19,7 @@ class BudgetProgressItem {
 
 @immutable
 class AnalyticsState {
-  const AnalyticsState({
+  AnalyticsState({
     this.entries = const [],
     this.budgets = const [],
     this.filter = const TransactionFilter(),
@@ -36,64 +33,94 @@ class AnalyticsState {
   final bool isLoading;
   final String? errorMessage;
 
-  List<CashEntry> get filteredEntries =>
-      entries.where((e) => filter.matches(e)).toList(growable: false);
-
-  int get totalIncome => filteredEntries
-      .where((e) => e.type == CashEntryType.income)
-      .fold(0, (s, e) => s + e.amount);
-
-  int get totalExpense => filteredEntries
-      .where((e) => e.type == CashEntryType.expense)
-      .fold(0, (s, e) => s + e.amount);
-
+  late final _totals = _calculateTotals();
+  late final List<CashEntry> filteredEntries = _totals.entries;
+  int get totalIncome => _totals.income;
+  int get totalExpense => _totals.expense;
   int get netBalance => totalIncome - totalExpense;
-
-  double get savingsRate => totalIncome > 0
-      ? ((totalIncome - totalExpense) / totalIncome).clamp(-1.0, 1.0)
-      : 0.0;
-
+  double get savingsRate =>
+      totalIncome > 0 ? (netBalance / totalIncome).clamp(-1.0, 1.0) : 0.0;
   int get filteredCount => filteredEntries.length;
+  Map<String, int> get expenseByCategory => _totals.amounts;
+  Map<String, int> get expenseCountByCategory => _totals.counts;
 
-  /// Expense totals grouped by category, sorted descending.
-  Map<String, int> get expenseByCategory {
-    final totals = <String, int>{};
-    for (final e in filteredEntries) {
-      if (e.type != CashEntryType.expense) continue;
-      totals[e.category] = (totals[e.category] ?? 0) + e.amount;
-    }
-    final sorted = totals.entries.toList()
-      ..sort((a, b) => b.value.compareTo(a.value));
-    return {for (final item in sorted) item.key: item.value};
-  }
-
-  /// Expense transaction count grouped by category.
-  Map<String, int> get expenseCountByCategory {
+  ({
+    List<CashEntry> entries,
+    int income,
+    int expense,
+    Map<String, int> amounts,
+    Map<String, int> counts,
+  })
+  _calculateTotals() {
+    final filtered = <CashEntry>[];
+    final amounts = <String, int>{};
     final counts = <String, int>{};
-    for (final e in filteredEntries) {
-      if (e.type != CashEntryType.expense) continue;
-      counts[e.category] = (counts[e.category] ?? 0) + 1;
+    var income = 0;
+    var expense = 0;
+    for (final entry in entries) {
+      if (entry.isPending || !filter.matches(entry)) continue;
+      filtered.add(entry);
+      if (entry.type == CashEntryType.income) {
+        income += entry.amount;
+      } else {
+        expense += entry.amount;
+        amounts.update(
+          entry.category,
+          (sum) => sum + entry.amount,
+          ifAbsent: () => entry.amount,
+        );
+        counts.update(entry.category, (count) => count + 1, ifAbsent: () => 1);
+      }
     }
-    return counts;
+    final ordered = amounts.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    return (
+      entries: List.unmodifiable(filtered),
+      income: income,
+      expense: expense,
+      amounts: Map.unmodifiable(Map.fromEntries(ordered)),
+      counts: Map.unmodifiable(counts),
+    );
   }
 
-  /// Evaluates each [BudgetLimit] against current-month recorded expenses.
+  final _budgetProgressByMonth = <(int, int), List<BudgetProgressItem>>{};
+
   List<BudgetProgressItem> get budgetProgress {
     final now = DateTime.now();
-    final monthExpenses = entries.where(
-      (e) =>
-          e.type == CashEntryType.expense &&
-          e.occurredAt.year == now.year &&
-          e.occurredAt.month == now.month,
+    return _budgetProgressByMonth.putIfAbsent((
+      now.year,
+      now.month,
+    ), () => _calculateBudgetProgress(now));
+  }
+
+  List<BudgetProgressItem> _calculateBudgetProgress(DateTime now) {
+    final byCategory = <String, int>{};
+    var monthlyTotal = 0;
+    for (final entry in entries) {
+      final date = entry.occurredAt;
+      if (entry.isPending ||
+          entry.type != CashEntryType.expense ||
+          date.year != now.year ||
+          date.month != now.month) {
+        continue;
+      }
+      monthlyTotal += entry.amount;
+      byCategory.update(
+        entry.category,
+        (sum) => sum + entry.amount,
+        ifAbsent: () => entry.amount,
+      );
+    }
+    return List.unmodifiable(
+      budgets.map(
+        (budget) => BudgetProgressItem(
+          budget: budget,
+          spentAmount: budget.category == null
+              ? monthlyTotal
+              : byCategory[budget.category] ?? 0,
+        ),
+      ),
     );
-    return budgets.map((budget) {
-      final spent = budget.category == null
-          ? monthExpenses.fold(0, (s, e) => s + e.amount)
-          : monthExpenses
-              .where((e) => e.category == budget.category)
-              .fold(0, (s, e) => s + e.amount);
-      return BudgetProgressItem(budget: budget, spentAmount: spent);
-    }).toList(growable: false);
   }
 
   List<BudgetProgressItem> get activeAlerts => budgetProgress
@@ -127,7 +154,7 @@ class AnalyticsViewModel extends ChangeNotifier {
   final CashEntryRepository _entryRepository;
   final BudgetRepository _budgetRepository;
 
-  AnalyticsState _state = const AnalyticsState();
+  AnalyticsState _state = AnalyticsState();
   AnalyticsState get state => _state;
 
   Future<void> load() async {
@@ -156,6 +183,18 @@ class AnalyticsViewModel extends ChangeNotifier {
     );
   }
 
+  Future<void> refreshEntries() async {
+    final result = await _entryRepository.fetchEntries();
+    result.when(
+      ok: (entries) {
+        if (!identical(entries, _state.entries)) {
+          _emit(_state.copyWith(entries: entries));
+        }
+      },
+      err: (_) {},
+    );
+  }
+
   void updateFilter(TransactionFilter filter) =>
       _emit(_state.copyWith(filter: filter));
 
@@ -175,7 +214,16 @@ class AnalyticsViewModel extends ChangeNotifier {
     );
   }
 
+  bool _disposed = false;
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+
   void _emit(AnalyticsState next) {
+    if (_disposed) return;
     _state = next;
     notifyListeners();
   }

@@ -1,4 +1,5 @@
 import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
@@ -7,22 +8,18 @@ import 'package:cash_flow/core/theme/app_colors.dart';
 import 'package:cash_flow/core/theme/app_icon_catalog.dart';
 import 'package:cash_flow/core/theme/app_tokens.dart';
 import 'package:cash_flow/core/utils/currency_formatter.dart';
+import 'package:cash_flow/core/utils/reverse_geocoder.dart';
 import 'package:cash_flow/data/repositories/in_memory_category_tag_repository.dart';
 import 'package:cash_flow/domain/models/cash_entry.dart';
 import 'package:cash_flow/domain/repositories/category_tag_repository.dart';
 import 'package:cash_flow/ui/components/atoms/app_gap.dart';
+import 'package:cash_flow/ui/components/atoms/app_switch.dart';
 import 'package:cash_flow/ui/components/atoms/wallet_avatar.dart';
 import 'package:cash_flow/ui/components/molecules/app_card.dart';
-import 'package:cash_flow/ui/components/organisms/cashflow_sheet_header.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:cash_flow/ui/components/organisms/cashflow_map_view.dart';
+import 'package:cash_flow/ui/components/organisms/cashflow_sheet_header.dart';
 import 'package:cash_flow/ui/features/settings/views/category_tag_manager_screen.dart';
-
-class _LocationPreset {
-  const _LocationPreset(this.name, this.lat, this.lng);
-  final String name;
-  final double lat;
-  final double lng;
-}
 
 class AddTransactionSheet extends StatefulWidget {
   const AddTransactionSheet({
@@ -76,13 +73,6 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
     (label: '200k', value: 200000),
     (label: '500k', value: 500000),
   ];
-  static const _locations = [
-    _LocationPreset('Quận 1, TP.HCM', 10.7772, 106.7015),
-    _LocationPreset('Tân Bình, TP.HCM', 10.7982, 106.6601),
-    _LocationPreset('Thủ Đức, TP.HCM', 10.8495, 106.7717),
-    _LocationPreset('Sơn Trà, Đà Nẵng', 16.0748, 108.2384),
-  ];
-
   @override
   void initState() {
     super.initState();
@@ -102,15 +92,16 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
     _selectedTags = Set<String>.from(e?.tags ?? const []);
     _type = e?.type ?? CashEntryType.expense;
     _category = e?.category ?? 'Food';
-    _wallet = e?.walletName ?? widget.initialWallet ?? 'Vietcombank';
+    _wallet = e?.walletName ?? widget.initialWallet ?? 'Tiền mặt';
     _photoPaths = List<String>.from(e?.photoPaths ?? const []);
     _attachLocation = e?.hasLocation ?? true;
-    _latitude = e?.latitude ?? _locations.first.lat;
-    _longitude = e?.longitude ?? _locations.first.lng;
+    _latitude = e?.latitude;
+    _longitude = e?.longitude;
     _locationNameController = TextEditingController(
-      text: e?.locationName ?? _locations.first.name,
+      text: e?.locationName ?? '',
     );
-    if (e == null &&
+    if (_attachLocation &&
+        (_latitude == null || _longitude == null) &&
         !WidgetsBinding.instance.runtimeType.toString().contains('Test')) {
       Future.microtask(_fetchCurrentLocation);
     }
@@ -127,7 +118,10 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
 
   Future<void> _pickMediaFromGallery() async {
     try {
-      final files = await _picker.pickMultipleMedia(imageQuality: 85);
+      final files = await _picker.pickMultipleMedia(
+        imageQuality: 85,
+        requestFullMetadata: false,
+      );
       if (files.isEmpty || !mounted) return;
       setState(() {
         _photoPaths.addAll(files.map((f) => f.path));
@@ -153,6 +147,7 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
   }
 
   Future<void> _fetchCurrentLocation() async {
+    if (_fetchingLocation || !_attachLocation) return;
     setState(() {
       _fetchingLocation = true;
       _locationError = null;
@@ -182,40 +177,104 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
         return;
       }
 
+      if (_latitude == null || _longitude == null) {
+        final lastKnown = await Geolocator.getLastKnownPosition();
+        if (lastKnown != null && mounted && _attachLocation) {
+          final lastAddress = await ReverseGeocoder.reverse(
+            lastKnown.latitude,
+            lastKnown.longitude,
+          );
+          if (mounted && _attachLocation && _latitude == null) {
+            setState(() {
+              _latitude = lastKnown.latitude;
+              _longitude = lastKnown.longitude;
+              if (_locationNameController.text.trim().isEmpty) {
+                _locationNameController.text = lastAddress;
+              }
+            });
+          }
+        }
+      }
+
       final pos = await Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(
           accuracy: LocationAccuracy.high,
           timeLimit: Duration(seconds: 10),
         ),
       );
+      final address = await ReverseGeocoder.reverse(
+        pos.latitude,
+        pos.longitude,
+      );
       if (!mounted) return;
       setState(() {
-        _attachLocation = true;
+        _fetchingLocation = false;
+        if (!_attachLocation) return;
         _latitude = pos.latitude;
         _longitude = pos.longitude;
-        _locationNameController.text = 'Vị trí hiện tại';
-        _fetchingLocation = false;
+        _locationNameController.text = address;
       });
     } catch (_) {
       if (!mounted) return;
       setState(() {
         _fetchingLocation = false;
-        _locationError = 'Không lấy được tọa độ GPS hiện tại.';
+        if (_latitude == null || _longitude == null) {
+          _locationError = 'Không lấy được tọa độ GPS hiện tại.';
+        }
       });
     }
   }
 
-  void _submit() {
+  Future<void> _submit() async {
     final amount = CurrencyFormatter.parseVnd(_amountController.text);
-    final title = _titleController.text.trim();
+    final rawTitle = _titleController.text.trim();
     if (amount == null || amount <= 0) {
       setState(() => _validationError = 'Vui lòng nhập số tiền lớn hơn 0.');
       return;
     }
-    if (title.isEmpty) {
-      setState(() => _validationError = 'Vui lòng nhập tên giao dịch.');
-      return;
+
+    if (_attachLocation &&
+        (_latitude == null || _longitude == null) &&
+        !WidgetsBinding.instance.runtimeType.toString().contains('Test')) {
+      try {
+        final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+        final permission = await Geolocator.checkPermission();
+        if (serviceEnabled &&
+            (permission == LocationPermission.always ||
+                permission == LocationPermission.whileInUse)) {
+          final pos =
+              await Geolocator.getLastKnownPosition() ??
+              await Geolocator.getCurrentPosition(
+                locationSettings: const LocationSettings(
+                  accuracy: LocationAccuracy.medium,
+                  timeLimit: Duration(seconds: 3),
+                ),
+              );
+          _latitude = pos.latitude;
+          _longitude = pos.longitude;
+          if (_locationNameController.text.trim().isEmpty) {
+            _locationNameController.text = await ReverseGeocoder.reverse(
+              pos.latitude,
+              pos.longitude,
+            );
+          }
+        }
+      } catch (_) {
+        // Keep saving even if GPS is unavailable on this device.
+      }
+      if (!mounted) return;
     }
+
+    final categories =
+        widget.categoryTagRepository?.currentCategories ??
+        InMemoryCategoryTagRepository.defaultCategories;
+    final fallbackTitle =
+        categories
+            .where((c) => c.key == _category)
+            .map((c) => c.name)
+            .firstOrNull ??
+        _category;
+    final title = rawTitle.isEmpty ? fallbackTitle : rawTitle;
 
     final now = DateTime.now();
     final existing = widget.initialEntry;
@@ -238,7 +297,9 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
         latitude: _attachLocation ? _latitude : null,
         longitude: _attachLocation ? _longitude : null,
         locationName: _attachLocation
-            ? (locName.isEmpty ? 'Vị trí hiện tại' : locName)
+            ? (locName.isEmpty && _latitude != null && _longitude != null
+                  ? ReverseGeocoder.formatCoordinates(_latitude!, _longitude!)
+                  : locName)
             : null,
         tags: tags,
         source: existing?.source ?? widget.initialSource,
@@ -252,14 +313,17 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
     final textTheme = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
     final isLight = Theme.of(context).brightness == Brightness.light;
-    final borderColor =
-        isLight ? AppColors.lightCardBorder : AppColors.darkCardBorder;
-    final softBg =
-        isLight ? AppColors.lightSoftSurface : AppColors.darkSoftSurface;
+    final borderColor = isLight
+        ? AppColors.lightCardBorder
+        : AppColors.darkCardBorder;
+    final softBg = isLight
+        ? AppColors.lightSoftSurface
+        : AppColors.darkSoftSurface;
     final activeTypeColor = _type == CashEntryType.income
         ? AppColors.incomeFor(context)
         : AppColors.expenseFor(context);
-    final parsedAmount = CurrencyFormatter.parseVnd(_amountController.text) ?? 0;
+    final parsedAmount =
+        CurrencyFormatter.parseVnd(_amountController.text) ?? 0;
     final showBudgetHeadsUp =
         _type == CashEntryType.expense && parsedAmount >= 1500000;
     final isEditing = widget.initialEntry != null;
@@ -271,176 +335,9 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
         mainAxisSize: MainAxisSize.min,
         children: [
           CashFlowSheetHeader(
-            title: isEditing ? 'Chỉnh sửa giao dịch' : 'Thêm giao dịch chi tiết',
-          ),
-          // 1. Locked Hero Amount & Title Card
-          Container(
-            constraints: BoxConstraints(
-              maxHeight: MediaQuery.sizeOf(context).height * 0.36,
-            ),
-            decoration: BoxDecoration(
-              color: scheme.surface,
-              border: Border(bottom: BorderSide(color: borderColor)),
-            ),
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.md,
-                AppSpacing.xs + 2,
-                AppSpacing.md,
-                AppSpacing.xs + 2,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  AppCard(
-                    padding: const EdgeInsets.all(AppSpacing.sm),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        SizedBox(
-                          width: double.infinity,
-                          child: SegmentedButton<CashEntryType>(
-                            style: SegmentedButton.styleFrom(
-                              visualDensity: VisualDensity.compact,
-                              selectedBackgroundColor:
-                                  activeTypeColor.withValues(alpha: 0.14),
-                              selectedForegroundColor: activeTypeColor,
-                            ),
-                            segments: const [
-                              ButtonSegment(
-                                value: CashEntryType.expense,
-                                label: Text('Chi tiêu'),
-                                icon: Icon(Icons.north_east_rounded, size: 15),
-                              ),
-                              ButtonSegment(
-                                value: CashEntryType.income,
-                                label: Text('Thu nhập'),
-                                icon: Icon(Icons.south_west_rounded, size: 15),
-                              ),
-                            ],
-                            selected: {_type},
-                            onSelectionChanged: (s) =>
-                                setState(() => _type = s.first),
-                          ),
-                        ),
-                        const AppGap.xs(),
-                        TextField(
-                          controller: _amountController,
-                          keyboardType: TextInputType.number,
-                          inputFormatters: const [VndThousandsInputFormatter()],
-                          onChanged: (_) => setState(() {
-                            _validationError = null;
-                          }),
-                          style: textTheme.headlineSmall?.copyWith(
-                            color: activeTypeColor,
-                            fontWeight: FontWeight.w800,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                          decoration: InputDecoration(
-                            isDense: true,
-                            hintText: '0',
-                            suffixText: '₫',
-                            suffixStyle: textTheme.titleMedium?.copyWith(
-                              color: activeTypeColor,
-                              fontWeight: FontWeight.w800,
-                            ),
-                            hintStyle: textTheme.headlineSmall?.copyWith(
-                              color: scheme.onSurfaceVariant.withValues(
-                                alpha: 0.4,
-                              ),
-                            ),
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: AppSpacing.sm + 2,
-                              vertical: AppSpacing.xs + 2,
-                            ),
-                          ),
-                        ),
-                        const AppGap.xs(),
-                        SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          child: Row(
-                            children: _quickAmounts
-                                .map(
-                                  (q) => Padding(
-                                    padding: const EdgeInsets.only(
-                                      right: AppSpacing.xs,
-                                    ),
-                                    child: ActionChip(
-                                      visualDensity: VisualDensity.compact,
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 4,
-                                      ),
-                                      label: Text(q.label),
-                                      onPressed: () => setState(() {
-                                        _amountController.text =
-                                            CurrencyFormatter.formatThousands(
-                                              q.value,
-                                            );
-                                        _validationError = null;
-                                      }),
-                                    ),
-                                  ),
-                                )
-                                .toList(),
-                          ),
-                        ),
-                        const AppGap.xs(),
-                        TextField(
-                          controller: _titleController,
-                          onChanged: (_) {
-                            if (_validationError != null) {
-                              setState(() => _validationError = null);
-                            }
-                          },
-                          decoration: const InputDecoration(
-                            isDense: true,
-                            hintText: 'Tên giao dịch (vd: Cà phê, Ăn trưa) *',
-                            prefixIcon: Icon(Icons.edit_outlined, size: 18),
-                            contentPadding: EdgeInsets.symmetric(
-                              horizontal: AppSpacing.sm,
-                              vertical: AppSpacing.xs + 2,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (showBudgetHeadsUp) ...[
-                    const AppGap.xs(),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.sm,
-                        vertical: AppSpacing.xs,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.warningFor(context).withValues(
-                          alpha: 0.12,
-                        ),
-                        borderRadius: BorderRadius.circular(AppRadius.md),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.warning_amber_rounded,
-                            size: 16,
-                            color: AppColors.warningFor(context),
-                          ),
-                          const AppGap.xs(),
-                          Expanded(
-                            child: Text(
-                              'Khoản chi lớn — kiểm tra hạn mức ${AppColors.categoryLabel(_category)}!',
-                              style: textTheme.labelSmall?.copyWith(
-                                color: AppColors.warningFor(context),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
+            title: isEditing
+                ? 'Chỉnh sửa giao dịch'
+                : 'Thêm giao dịch chi tiết',
           ),
           Expanded(
             child: ListView(
@@ -451,7 +348,155 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
                 AppSpacing.md,
               ),
               children: [
-
+                // 1. Hero Amount & Title Card
+                AppCard(
+                  padding: const EdgeInsets.all(AppSpacing.sm),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SizedBox(
+                        width: double.infinity,
+                        child: SegmentedButton<CashEntryType>(
+                          style: SegmentedButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                            selectedBackgroundColor: activeTypeColor.withValues(
+                              alpha: 0.14,
+                            ),
+                            selectedForegroundColor: activeTypeColor,
+                          ),
+                          segments: const [
+                            ButtonSegment(
+                              value: CashEntryType.expense,
+                              label: Text('Chi tiêu'),
+                              icon: Icon(Icons.north_east_rounded, size: 15),
+                            ),
+                            ButtonSegment(
+                              value: CashEntryType.income,
+                              label: Text('Thu nhập'),
+                              icon: Icon(Icons.south_west_rounded, size: 15),
+                            ),
+                          ],
+                          selected: {_type},
+                          onSelectionChanged: (s) =>
+                              setState(() => _type = s.first),
+                        ),
+                      ),
+                      const AppGap.xs(),
+                      TextField(
+                        controller: _amountController,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: const [VndThousandsInputFormatter()],
+                        onChanged: (_) => setState(() {
+                          _validationError = null;
+                        }),
+                        style: textTheme.headlineSmall?.copyWith(
+                          color: activeTypeColor,
+                          fontWeight: FontWeight.w800,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                        decoration: InputDecoration(
+                          isDense: true,
+                          hintText: '0',
+                          suffixText: '₫',
+                          suffixStyle: textTheme.titleMedium?.copyWith(
+                            color: activeTypeColor,
+                            fontWeight: FontWeight.w800,
+                          ),
+                          hintStyle: textTheme.headlineSmall?.copyWith(
+                            color: scheme.onSurfaceVariant.withValues(
+                              alpha: 0.4,
+                            ),
+                          ),
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.sm + 2,
+                            vertical: AppSpacing.xs + 2,
+                          ),
+                        ),
+                      ),
+                      const AppGap.xs(),
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: _quickAmounts
+                              .map(
+                                (q) => Padding(
+                                  padding: const EdgeInsets.only(
+                                    right: AppSpacing.xs,
+                                  ),
+                                  child: ActionChip(
+                                    visualDensity: VisualDensity.compact,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 4,
+                                    ),
+                                    label: Text(q.label),
+                                    onPressed: () => setState(() {
+                                      _amountController.text =
+                                          CurrencyFormatter.formatThousands(
+                                            q.value,
+                                          );
+                                      _validationError = null;
+                                    }),
+                                  ),
+                                ),
+                              )
+                              .toList(),
+                        ),
+                      ),
+                      const AppGap.xs(),
+                      TextField(
+                        controller: _titleController,
+                        onChanged: (_) {
+                          if (_validationError != null) {
+                            setState(() => _validationError = null);
+                          }
+                        },
+                        decoration: const InputDecoration(
+                          isDense: true,
+                          hintText:
+                              'Tên giao dịch (không bắt buộc, vd: Cà phê)',
+                          prefixIcon: Icon(Icons.edit_outlined, size: 18),
+                          contentPadding: EdgeInsets.symmetric(
+                            horizontal: AppSpacing.sm,
+                            vertical: AppSpacing.xs + 2,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (showBudgetHeadsUp) ...[
+                  const AppGap.xs(),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.sm,
+                      vertical: AppSpacing.xs,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.warningFor(context)
+                          .withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(AppRadius.md),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.warning_amber_rounded,
+                          size: 16,
+                          color: AppColors.warningFor(context),
+                        ),
+                        const AppGap.xs(),
+                        Expanded(
+                          child: Text(
+                            'Khoản chi lớn — kiểm tra hạn mức ${AppColors.categoryLabel(_category)}!',
+                            style: textTheme.labelSmall?.copyWith(
+                              color: AppColors.warningFor(context),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+                const AppGap.sm(),
                 // 2. Category & Wallet Card
                 AppCard(
                   padding: const EdgeInsets.all(AppSpacing.sm),
@@ -493,9 +538,8 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
                         animation:
                             widget.categoryTagRepository ?? _noopListenable,
                         builder: (context, _) {
-                          final categories = widget
-                                  .categoryTagRepository
-                                  ?.currentCategories ??
+                          final categories =
+                              widget.categoryTagRepository?.currentCategories ??
                               InMemoryCategoryTagRepository.defaultCategories;
                           return GridView.count(
                             padding: EdgeInsets.zero,
@@ -509,7 +553,8 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
                               final selected = _category == cat.key;
                               final color = Color(cat.colorValue);
                               return InkWell(
-                                onTap: () => setState(() => _category = cat.key),
+                                onTap: () =>
+                                    setState(() => _category = cat.key),
                                 borderRadius: BorderRadius.circular(
                                   AppRadius.sm,
                                 ),
@@ -534,10 +579,17 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
                                   child: Row(
                                     mainAxisAlignment: MainAxisAlignment.center,
                                     children: [
-                                      Icon(
-                                        AppIconCatalog.iconFor(cat.iconKey),
-                                        size: 14,
-                                        color: color,
+                                      Image.asset(
+                                        AppIconCatalog.assetFor(cat.iconKey) ??
+                                            'assets/icons/tag.png',
+                                        width: 16,
+                                        height: 16,
+                                        fit: BoxFit.contain,
+                                        errorBuilder: (_, _, _) => Icon(
+                                          AppIconCatalog.iconFor(cat.iconKey),
+                                          size: 14,
+                                          color: color,
+                                        ),
                                       ),
                                       const SizedBox(width: 4),
                                       Flexible(
@@ -575,8 +627,9 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
                             InkWell(
                               onTap: () async {
                                 final repo = widget.categoryTagRepository!;
-                                final beforeIds =
-                                    repo.currentWallets.map((w) => w.id).toSet();
+                                final beforeIds = repo.currentWallets
+                                    .map((w) => w.id)
+                                    .toSet();
                                 await Navigator.of(context).push(
                                   MaterialPageRoute<void>(
                                     builder: (_) => CategoryTagManagerScreen(
@@ -780,11 +833,13 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
                               }
                               final path = _photoPaths[idx];
                               final lower = path.toLowerCase();
-                              final isVideo = lower.endsWith('.mp4') ||
+                              final isVideo =
+                                  lower.endsWith('.mp4') ||
                                   lower.endsWith('.mov') ||
                                   lower.endsWith('.mkv') ||
                                   lower.endsWith('.webm');
-                              final isRealFile = !kIsWeb &&
+                              final isRealFile =
+                                  !kIsWeb &&
                                   !path.startsWith('receipt_') &&
                                   File(path).existsSync();
                               return Stack(
@@ -806,14 +861,14 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
                                               size: 24,
                                             )
                                           : (isRealFile
-                                              ? Image.file(
-                                                  File(path),
-                                                  fit: BoxFit.cover,
-                                                )
-                                              : Icon(
-                                                  Icons.receipt_long_rounded,
-                                                  color: scheme.primary,
-                                                )),
+                                                ? Image.file(
+                                                    File(path),
+                                                    fit: BoxFit.cover,
+                                                  )
+                                                : Icon(
+                                                    Icons.receipt_long_rounded,
+                                                    color: scheme.primary,
+                                                  )),
                                     ),
                                   ),
                                   Positioned(
@@ -891,7 +946,7 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
                                       color: scheme.primary,
                                     ),
                             ),
-                          Switch.adaptive(
+                          AppSwitch(
                             value: _attachLocation,
                             onChanged: (v) {
                               setState(() => _attachLocation = v);
@@ -926,23 +981,63 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
                         ),
                         if (_latitude != null && _longitude != null) ...[
                           const AppGap.xs(),
-                          CashFlowMapView(
-                            key: ValueKey('$_latitude,$_longitude'),
-                            height: 120,
-                            interactive: false,
-                            overlayBadgeText:
-                                '${_latitude!.toStringAsFixed(4)}, ${_longitude!.toStringAsFixed(4)}',
-                            markers: [
-                              CashFlowMapMarker(
-                                id: 'current-pos',
-                                latitude: _latitude!,
-                                longitude: _longitude!,
-                                title: _locationNameController.text.isEmpty
-                                    ? 'Vị trí đang đứng'
-                                    : _locationNameController.text,
+                          if (MediaQuery.viewInsetsOf(context).bottom > 0)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AppSpacing.sm,
+                                vertical: AppSpacing.xs,
                               ),
-                            ],
-                          ),
+                              decoration: BoxDecoration(
+                                color: AppColors.softSurfaceFor(context),
+                                borderRadius: BorderRadius.circular(
+                                  AppRadius.md,
+                                ),
+                                border: Border.all(
+                                  color: AppColors.borderFor(context),
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    LucideIcons.mapPin,
+                                    size: 15,
+                                    color: scheme.primary,
+                                  ),
+                                  const AppGap.xs(),
+                                  Expanded(
+                                    child: Text(
+                                      'GPS: ${_latitude!.toStringAsFixed(4)}, ${_longitude!.toStringAsFixed(4)}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: textTheme.labelSmall?.copyWith(
+                                        color: scheme.onSurfaceVariant,
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            )
+                          else
+                            CashFlowMapView(
+                              key: ValueKey('$_latitude,$_longitude'),
+                              height: 120,
+                              interactive: false,
+                              overlayBadgeText:
+                                  '${_latitude!.toStringAsFixed(4)}, ${_longitude!.toStringAsFixed(4)}',
+                              markers: [
+                                CashFlowMapMarker(
+                                  id: 'current-pos',
+                                  latitude: _latitude!,
+                                  longitude: _longitude!,
+                                  title: _locationNameController.text.isEmpty
+                                      ? 'Vị trí đang đứng'
+                                      : _locationNameController.text,
+                                ),
+                              ],
+                            ),
                         ],
                       ],
                     ],

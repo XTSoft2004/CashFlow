@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:cash_flow/core/theme/app_colors.dart';
 import 'package:cash_flow/core/theme/app_tokens.dart';
 import 'package:cash_flow/core/utils/bank_notification_parser.dart';
@@ -6,11 +7,15 @@ import 'package:cash_flow/core/utils/currency_formatter.dart';
 import 'package:cash_flow/domain/repositories/category_tag_repository.dart';
 import 'package:cash_flow/ui/components/atoms/app_badge.dart';
 import 'package:cash_flow/ui/components/atoms/app_gap.dart';
+import 'package:cash_flow/ui/components/atoms/app_switch.dart';
 import 'package:cash_flow/ui/components/atoms/wallet_avatar.dart';
 import 'package:cash_flow/ui/components/molecules/app_card.dart';
+import 'package:cash_flow/ui/components/molecules/app_dialog.dart';
 import 'package:cash_flow/ui/components/organisms/cashflow_header.dart';
 import 'package:cash_flow/ui/components/organisms/section_header.dart';
 import 'package:cash_flow/ui/features/analytics/view_models/analytics_view_model.dart';
+import 'package:cash_flow/ui/features/auto_sync/view_models/auto_sync_view_model.dart';
+import 'package:cash_flow/ui/features/auto_sync/views/auto_sync_screen.dart';
 import 'package:cash_flow/ui/features/settings/view_models/settings_view_model.dart';
 import 'package:cash_flow/ui/features/settings/views/budget_manager_screen.dart';
 import 'package:cash_flow/ui/features/settings/views/category_tag_manager_screen.dart';
@@ -21,11 +26,13 @@ class SettingsWalletsScreen extends StatefulWidget {
     required this.viewModel,
     this.categoryTagRepository,
     this.analyticsViewModel,
+    this.autoSyncViewModel,
   });
 
   final SettingsViewModel viewModel;
   final CategoryTagRepository? categoryTagRepository;
   final AnalyticsViewModel? analyticsViewModel;
+  final AutoSyncViewModel? autoSyncViewModel;
 
   @override
   State<SettingsWalletsScreen> createState() => _SettingsWalletsScreenState();
@@ -43,21 +50,49 @@ class _SettingsWalletsScreenState extends State<SettingsWalletsScreen> {
     });
   }
 
+  Future<void> _confirmClearAllTransactions(int count) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        title: const Text('Xoá toàn bộ giao dịch?'),
+        content: Text(
+          'Hành động này sẽ xoá vĩnh viễn $count giao dịch và đặt số dư các ví về 0 đ. Không thể hoàn tác.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(false),
+            child: const Text('Huỷ'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.expenseFor(dialogCtx),
+            ),
+            onPressed: () => Navigator.of(dialogCtx).pop(true),
+            child: const Text('Xoá tất cả'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final deleted = await widget.viewModel.clearAllTransactions();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Đã xoá $deleted giao dịch.')),
+    );
+  }
+
   void _showCsvExport(String csv) {
     showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Xuất dữ liệu CSV'),
-        content: SingleChildScrollView(
-          child: SelectableText(
-            csv,
-            style: Theme.of(ctx).textTheme.bodySmall,
-          ),
-        ),
+      builder: (ctx) => AppDialog(
+        title: 'Xuất dữ liệu CSV',
+        icon: LucideIcons.fileSpreadsheet,
+        content: SelectableText(csv, style: Theme.of(ctx).textTheme.bodySmall),
         actions: [
-          FilledButton(
+          AppDialogAction(
+            label: 'Đóng',
+            isPrimary: true,
             onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Đóng'),
           ),
         ],
       ),
@@ -72,7 +107,7 @@ class _SettingsWalletsScreenState extends State<SettingsWalletsScreen> {
     return Scaffold(
       appBar: const CashFlowHeader(
         title: 'Ví & Cài đặt',
-        subtitle: 'Quản lý ví, phân loại & bảo mật',
+        subtitle: 'Ví tiền, danh mục & bảo mật',
       ),
       body: ListenableBuilder(
         listenable: widget.viewModel,
@@ -83,7 +118,8 @@ class _SettingsWalletsScreenState extends State<SettingsWalletsScreen> {
           final walletsSection = AnimatedBuilder(
             animation: widget.categoryTagRepository ?? _noopListenable,
             builder: (context, _) {
-              final managedWallets = widget.categoryTagRepository?.currentWallets;
+              final managedWallets =
+                  widget.categoryTagRepository?.currentWallets;
               final displayWallets = managedWallets != null
                   ? managedWallets
                         .map(
@@ -121,18 +157,16 @@ class _SettingsWalletsScreenState extends State<SettingsWalletsScreen> {
                       title: 'Ví của tôi',
                       trailing: widget.categoryTagRepository != null
                           ? TextButton.icon(
-                              onPressed: () => Navigator.of(context).push(
-                                MaterialPageRoute<void>(
-                                  builder: (_) => CategoryTagManagerScreen(
-                                    mode: CategoryTagManagerMode.wallet,
+                              onPressed: () =>
+                                  CategoryTagManagerScreen.openWalletEditor(
+                                    context,
                                     repository: widget.categoryTagRepository!,
+                                    autoSyncViewModel: widget.autoSyncViewModel,
                                   ),
-                                ),
-                              ),
                               style: TextButton.styleFrom(
                                 visualDensity: VisualDensity.compact,
                               ),
-                              icon: const Icon(Icons.add_rounded, size: 16),
+                              icon: const Icon(LucideIcons.plus, size: 15),
                               label: const Text('Thêm ví'),
                             )
                           : Text(
@@ -155,7 +189,7 @@ class _SettingsWalletsScreenState extends State<SettingsWalletsScreen> {
                           final w = displayWallets[idx];
                           final isPositive = w.balance >= 0;
                           return SizedBox(
-                            width: 152,
+                            width: 174,
                             child: AppCard(
                               padding: const EdgeInsets.all(AppSpacing.sm),
                               child: Column(
@@ -169,7 +203,7 @@ class _SettingsWalletsScreenState extends State<SettingsWalletsScreen> {
                                         walletName: w.name,
                                         iconKey: w.iconKey,
                                         color: w.color,
-                                        size: 28,
+                                        size: 26,
                                       ),
                                       const AppGap.xs(),
                                       Expanded(
@@ -177,31 +211,21 @@ class _SettingsWalletsScreenState extends State<SettingsWalletsScreen> {
                                           w.name,
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
-                                          style: textTheme.labelMedium?.copyWith(
-                                            fontWeight: FontWeight.w700,
-                                          ),
+                                          style: textTheme.labelMedium
+                                              ?.copyWith(
+                                                fontWeight: FontWeight.w600,
+                                              ),
                                         ),
                                       ),
                                       if (BankNotificationParser.supportsAutoSync(
                                         w.name,
                                       ))
                                         Tooltip(
-                                          message: 'Hỗ trợ Auto-Sync thông báo',
-                                          child: Container(
-                                            padding: const EdgeInsets.all(3),
-                                            decoration: BoxDecoration(
-                                              color: AppColors.incomeFor(
-                                                context,
-                                              ).withValues(alpha: 0.14),
-                                              shape: BoxShape.circle,
-                                            ),
-                                            child: Icon(
-                                              Icons.bolt_rounded,
-                                              size: 12,
-                                              color: AppColors.incomeFor(
-                                                context,
-                                              ),
-                                            ),
+                                          message: 'Hỗ trợ tự động ghi chép',
+                                          child: Icon(
+                                            LucideIcons.zap,
+                                            size: 13,
+                                            color: AppColors.incomeFor(context),
                                           ),
                                         ),
                                     ],
@@ -216,7 +240,7 @@ class _SettingsWalletsScreenState extends State<SettingsWalletsScreen> {
                                         color: isPositive
                                             ? AppColors.incomeFor(context)
                                             : AppColors.expenseFor(context),
-                                        fontWeight: FontWeight.w800,
+                                        fontWeight: FontWeight.w700,
                                         fontFeatures: const [
                                           FontFeature.tabularFigures(),
                                         ],
@@ -249,31 +273,31 @@ class _SettingsWalletsScreenState extends State<SettingsWalletsScreen> {
                       widget.categoryTagRepository!.currentCategories.length;
                   return AppCard(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.sm + 2,
+                      horizontal: AppSpacing.md,
                       vertical: AppSpacing.xxs,
                     ),
                     child: Column(
                       children: [
                         _SettingsNavTile(
-                          icon: Icons.account_balance_rounded,
-                          iconColor: AppColors.seed,
+                          icon: LucideIcons.landmark,
                           title: 'Quản lý Ví / Ngân hàng',
-                          subtitle: '$walletCount ví • Thêm ngân hàng & ví mới',
+                          subtitle: '$walletCount ví · Thêm ngân hàng & ví mới',
                           onTap: () => Navigator.of(context).push(
                             MaterialPageRoute<void>(
                               builder: (_) => CategoryTagManagerScreen(
                                 mode: CategoryTagManagerMode.wallet,
                                 repository: widget.categoryTagRepository!,
+                                autoSyncViewModel: widget.autoSyncViewModel,
                               ),
                             ),
                           ),
                         ),
                         const Divider(),
                         _SettingsNavTile(
-                          icon: Icons.category_rounded,
-                          iconColor: const Color(0xFFD97706),
+                          icon: LucideIcons.tags,
                           title: 'Quản lý danh mục',
-                          subtitle: '$catCount danh mục • Thêm, sửa, xóa & icon',
+                          subtitle:
+                              '$catCount danh mục · Tên, màu & biểu tượng',
                           onTap: () => Navigator.of(context).push(
                             MaterialPageRoute<void>(
                               builder: (_) => CategoryTagManagerScreen(
@@ -295,11 +319,10 @@ class _SettingsWalletsScreenState extends State<SettingsWalletsScreen> {
                                   .budgets
                                   .length;
                               return _SettingsNavTile(
-                                icon: Icons.speed_rounded,
-                                iconColor: const Color(0xFF0284C7),
+                                icon: LucideIcons.gauge,
                                 title: 'Quản lý hạn mức',
                                 subtitle:
-                                    '$budgetCount hạn mức • Thêm, sửa, xóa ngưỡng chi',
+                                    '$budgetCount hạn mức · Thiết lập ngưỡng chi',
                                 onTap: () => Navigator.of(context).push(
                                   MaterialPageRoute<void>(
                                     builder: (_) => BudgetManagerScreen(
@@ -321,41 +344,24 @@ class _SettingsWalletsScreenState extends State<SettingsWalletsScreen> {
               ),
               const AppGap.md(),
             ],
-            const SectionHeader(title: 'Giao diện'),
-            const AppGap.xs(),
-            _ThemeModeSelector(
-              selected: state.themeMode,
-              onChanged: widget.viewModel.setThemeMode,
-            ),
-            const AppGap.md(),
             const SectionHeader(title: 'Bảo mật & Quyền riêng tư'),
             const AppGap.xs(),
             AppCard(
               padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.sm + 2,
+                horizontal: AppSpacing.md,
                 vertical: AppSpacing.xxs,
               ),
               child: Column(
                 children: [
                   _SettingsSwitchTile(
-                    icon: Icons.fingerprint_rounded,
-                    iconColor: AppColors.seed,
-                    title: 'Khóa Vân tay / FaceID',
-                    value: state.biometricLockEnabled,
-                    onChanged: widget.viewModel.toggleBiometric,
-                  ),
-                  const Divider(),
-                  _SettingsSwitchTile(
-                    icon: Icons.visibility_off_rounded,
-                    iconColor: const Color(0xFF0284C7),
-                    title: 'Ẩn số tiền khi mở app',
+                    icon: LucideIcons.eyeOff,
+                    title: 'Ẩn số dư khi mở ứng dụng',
                     value: state.hideAmountOnLaunch,
                     onChanged: widget.viewModel.toggleHideOnLaunch,
                   ),
                   const Divider(),
                   _SettingsSwitchTile(
-                    icon: Icons.notifications_paused_rounded,
-                    iconColor: const Color(0xFF7C3AED),
+                    icon: LucideIcons.bellOff,
                     title: 'Ẩn số tiền trên thông báo',
                     value: state.hideAmountInNotifications,
                     onChanged: widget.viewModel.toggleHideInNotifications,
@@ -368,25 +374,94 @@ class _SettingsWalletsScreenState extends State<SettingsWalletsScreen> {
             const AppGap.xs(),
             AppCard(
               padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.sm + 2,
+                horizontal: AppSpacing.md,
                 vertical: AppSpacing.xxs,
               ),
               child: Column(
                 children: [
                   _SettingsNavTile(
-                    icon: Icons.file_download_outlined,
-                    iconColor: AppColors.seed,
+                    icon: LucideIcons.download,
                     title: 'Xuất dữ liệu CSV',
                     subtitle: '${state.entries.length} giao dịch đã lưu',
                     onTap: () => _showCsvExport(state.exportCsv()),
                   ),
                   const Divider(),
-                  const _SettingsNavTile(
-                    icon: Icons.mail_outline_rounded,
-                    iconColor: Color(0xFFDB2777),
+                  _SettingsNavTile(
+                    icon: LucideIcons.mail,
                     title: 'Đồng bộ Gmail',
-                    subtitle: 'Tự động đọc biến động số dư qua email',
-                    trailing: AppBadge(label: 'Sắp ra mắt'),
+                    subtitle:
+                        'Tự động đọc email Timo, MoMo, ngân hàng qua IMAP',
+                    trailing: const AppBadge(label: 'Sẵn sàng'),
+                    onTap: widget.autoSyncViewModel == null
+                        ? null
+                        : () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => AutoSyncScreen(
+                                viewModel: widget.autoSyncViewModel!,
+                              ),
+                            ),
+                          ),
+                  ),
+                  const Divider(),
+                  _SettingsNavTile(
+                    icon: LucideIcons.trash2,
+                    title: 'Xoá toàn bộ giao dịch',
+                    subtitle: state.entries.isEmpty
+                        ? 'Hiện chưa có giao dịch nào'
+                        : 'Xoá vĩnh viễn ${state.entries.length} giao dịch đã lưu',
+                    tintColor: AppColors.expenseFor(context),
+                    onTap: state.entries.isEmpty
+                        ? null
+                        : () => _confirmClearAllTransactions(
+                              state.entries.length,
+                            ),
+                  ),
+                ],
+              ),
+            ),
+            const AppGap.md(),
+            AppCard(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              child: Row(
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    padding: const EdgeInsets.all(3),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(AppRadius.md),
+                      border: Border.all(
+                        color: Theme.of(context).dividerColor
+                            .withValues(alpha: 0.4),
+                      ),
+                    ),
+                    child: Image.asset(
+                      'assets/branding/cashflow_logo.png',
+                      fit: BoxFit.contain,
+                    ),
+                  ),
+                  const AppGap.sm(),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'CashFlow',
+                          style: Theme.of(context).textTheme.titleSmall
+                              ?.copyWith(fontWeight: FontWeight.w700),
+                        ),
+                        Text(
+                          'Quản lý thu chi cá nhân · Phiên bản 1.0.0',
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant,
+                              ),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
@@ -401,7 +476,7 @@ class _SettingsWalletsScreenState extends State<SettingsWalletsScreen> {
 
               if (useUnifiedScroll) {
                 return ListView(
-                  padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                  padding: const EdgeInsets.only(bottom: 88),
                   children: [
                     walletsSection,
                     Padding(
@@ -426,7 +501,7 @@ class _SettingsWalletsScreenState extends State<SettingsWalletsScreen> {
                         AppSpacing.md,
                         AppSpacing.xs,
                         AppSpacing.md,
-                        AppSpacing.md,
+                        88,
                       ),
                       children: settingsItems,
                     ),
@@ -441,147 +516,37 @@ class _SettingsWalletsScreenState extends State<SettingsWalletsScreen> {
   }
 }
 
-class _ThemeModeSelector extends StatelessWidget {
-  const _ThemeModeSelector({
-    required this.selected,
-    required this.onChanged,
-  });
-
-  final ThemeMode selected;
-  final ValueChanged<ThemeMode> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final isLight = Theme.of(context).brightness == Brightness.light;
-    final scheme = Theme.of(context).colorScheme;
-    final trackBg =
-        isLight ? AppColors.lightSoftSurface : AppColors.darkSoftSurface;
-    final activeBg = isLight ? AppColors.lightCard : AppColors.darkCard;
-    final borderColor =
-        isLight ? AppColors.lightCardBorder : AppColors.darkCardBorder;
-
-    const options = [
-      (
-        mode: ThemeMode.system,
-        label: 'Hệ thống',
-        icon: Icons.brightness_auto_rounded,
-      ),
-      (
-        mode: ThemeMode.light,
-        label: 'Sáng',
-        icon: Icons.light_mode_rounded,
-      ),
-      (
-        mode: ThemeMode.dark,
-        label: 'Tối',
-        icon: Icons.dark_mode_rounded,
-      ),
-    ];
-
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.xxs),
-      decoration: BoxDecoration(
-        color: trackBg,
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-        border: Border.all(color: borderColor),
-      ),
-      child: Row(
-        children: options.map((opt) {
-          final isSelected = opt.mode == selected;
-          return Expanded(
-            child: InkWell(
-              onTap: () => onChanged(opt.mode),
-              borderRadius: BorderRadius.circular(AppRadius.md),
-              child: AnimatedContainer(
-                duration: AppDurations.fast,
-                padding: const EdgeInsets.symmetric(
-                  vertical: AppSpacing.xs + 2,
-                  horizontal: AppSpacing.xs,
-                ),
-                decoration: BoxDecoration(
-                  color: isSelected ? activeBg : Colors.transparent,
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                  border: Border.all(
-                    color: isSelected
-                        ? scheme.primary.withValues(alpha: 0.35)
-                        : Colors.transparent,
-                  ),
-                  boxShadow: isSelected ? AppShadows.subtle(isLight) : null,
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      opt.icon,
-                      size: 16,
-                      color: isSelected
-                          ? scheme.primary
-                          : scheme.onSurfaceVariant,
-                    ),
-                    const SizedBox(width: 6),
-                    Flexible(
-                      child: Text(
-                        opt.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                          color: isSelected
-                              ? scheme.primary
-                              : scheme.onSurfaceVariant,
-                          fontWeight:
-                              isSelected ? FontWeight.w700 : FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
-        }).toList(),
-      ),
-    );
-  }
-}
-
 class _SettingsNavTile extends StatelessWidget {
   const _SettingsNavTile({
     required this.icon,
-    required this.iconColor,
     required this.title,
     this.subtitle,
     this.trailing,
+    this.tintColor,
     this.onTap,
   });
 
   final IconData icon;
-  final Color iconColor;
   final String title;
   final String? subtitle;
   final Widget? trailing;
+  final Color? tintColor;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
+    final effectiveColor = tintColor ?? scheme.onSurface;
 
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(AppRadius.md),
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs + 2),
+        padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
         child: Row(
           children: [
-            Container(
-              width: 34,
-              height: 34,
-              decoration: BoxDecoration(
-                color: iconColor.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(AppRadius.sm),
-              ),
-              child: Icon(icon, size: 18, color: iconColor),
-            ),
+            Icon(icon, size: 18, color: tintColor ?? scheme.onSurfaceVariant),
             const AppGap.sm(),
             Expanded(
               child: Column(
@@ -591,7 +556,7 @@ class _SettingsNavTile extends StatelessWidget {
                     title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: textTheme.titleSmall,
+                    style: textTheme.titleSmall?.copyWith(color: effectiveColor),
                   ),
                   if (subtitle != null)
                     Text(
@@ -610,7 +575,8 @@ class _SettingsNavTile extends StatelessWidget {
               Flexible(child: trailing!)
             else
               Icon(
-                Icons.chevron_right_rounded,
+                LucideIcons.chevronRight,
+                size: 18,
                 color: scheme.onSurfaceVariant,
               ),
           ],
@@ -623,33 +589,24 @@ class _SettingsNavTile extends StatelessWidget {
 class _SettingsSwitchTile extends StatelessWidget {
   const _SettingsSwitchTile({
     required this.icon,
-    required this.iconColor,
     required this.title,
     required this.value,
     required this.onChanged,
   });
 
   final IconData icon;
-  final Color iconColor;
   final String title;
   final bool value;
   final ValueChanged<bool> onChanged;
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: AppSpacing.xxs + 2),
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
       child: Row(
         children: [
-          Container(
-            width: 34,
-            height: 34,
-            decoration: BoxDecoration(
-              color: iconColor.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(AppRadius.sm),
-            ),
-            child: Icon(icon, size: 18, color: iconColor),
-          ),
+          Icon(icon, size: 18, color: scheme.onSurfaceVariant),
           const AppGap.sm(),
           Expanded(
             child: Text(
@@ -660,7 +617,7 @@ class _SettingsSwitchTile extends StatelessWidget {
             ),
           ),
           const AppGap.xs(),
-          Switch.adaptive(value: value, onChanged: onChanged),
+          AppSwitch(value: value, onChanged: onChanged),
         ],
       ),
     );

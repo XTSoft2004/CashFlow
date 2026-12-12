@@ -24,29 +24,38 @@ abstract final class AppTheme {
       colorScheme: scheme,
       scaffoldBackgroundColor: canvas,
       textTheme: baseText.copyWith(
+        displaySmall: baseText.displaySmall?.copyWith(
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.8,
+          height: 1.1,
+        ),
         headlineMedium: baseText.headlineMedium?.copyWith(
-          fontWeight: FontWeight.w800,
+          fontWeight: FontWeight.w700,
           letterSpacing: -0.6,
+          height: 1.15,
         ),
         titleLarge: baseText.titleLarge?.copyWith(
-          fontWeight: FontWeight.w700,
-          letterSpacing: -0.4,
+          fontWeight: FontWeight.w600,
+          letterSpacing: -0.3,
         ),
         titleMedium: baseText.titleMedium?.copyWith(
-          fontWeight: FontWeight.w700,
+          fontWeight: FontWeight.w600,
           letterSpacing: -0.2,
         ),
         titleSmall: baseText.titleSmall?.copyWith(
           fontWeight: FontWeight.w600,
           letterSpacing: -0.1,
         ),
+        bodyMedium: baseText.bodyMedium?.copyWith(
+          fontWeight: FontWeight.w400,
+          height: 1.4,
+        ),
         labelLarge: baseText.labelLarge?.copyWith(fontWeight: FontWeight.w600),
+        labelMedium: baseText.labelMedium?.copyWith(fontWeight: FontWeight.w500),
       ),
       cardTheme: CardThemeData(
         color: cardBg,
-        elevation: isLight ? 1.5 : 2,
-        shadowColor:
-            isLight ? const Color(0x180B1210) : const Color(0x66000000),
+        elevation: 0,
         surfaceTintColor: Colors.transparent,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
@@ -62,32 +71,9 @@ abstract final class AppTheme {
         scrolledUnderElevation: 0,
         titleTextStyle: baseText.titleLarge?.copyWith(
           color: scheme.onSurface,
-          fontWeight: FontWeight.w800,
-          letterSpacing: -0.5,
+          fontWeight: FontWeight.w600,
+          letterSpacing: -0.3,
         ),
-      ),
-      navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: cardBg,
-        surfaceTintColor: Colors.transparent,
-        shadowColor:
-            isLight ? const Color(0x180B1210) : const Color(0x66000000),
-        indicatorColor: scheme.primary.withValues(alpha: isLight ? 0.14 : 0.22),
-        elevation: 6,
-        height: 68,
-        labelTextStyle: WidgetStateProperty.resolveWith((states) {
-          final selected = states.contains(WidgetState.selected);
-          return baseText.labelSmall?.copyWith(
-            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-            color: selected ? scheme.primary : scheme.onSurfaceVariant,
-          );
-        }),
-        iconTheme: WidgetStateProperty.resolveWith((states) {
-          final selected = states.contains(WidgetState.selected);
-          return IconThemeData(
-            color: selected ? scheme.primary : scheme.onSurfaceVariant,
-            size: 22,
-          );
-        }),
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
         backgroundColor: scheme.primary,
@@ -97,22 +83,34 @@ abstract final class AppTheme {
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          elevation: 1,
-          shadowColor: scheme.primary.withValues(alpha: 0.3),
+          elevation: 0,
+          minimumSize: const Size(0, 44),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           shape: const StadiumBorder(),
           padding: const EdgeInsets.symmetric(
             horizontal: AppSpacing.md,
-            vertical: AppSpacing.sm,
+            vertical: AppSpacing.xs + 2,
           ),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
+          minimumSize: const Size(0, 44),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           shape: const StadiumBorder(),
           side: BorderSide(color: borderColor),
           padding: const EdgeInsets.symmetric(
             horizontal: AppSpacing.md,
-            vertical: AppSpacing.sm,
+            vertical: AppSpacing.xs + 2,
+          ),
+        ),
+      ),
+      segmentedButtonTheme: const SegmentedButtonThemeData(
+        style: ButtonStyle(
+          visualDensity: VisualDensity.compact,
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          padding: WidgetStatePropertyAll(
+            EdgeInsets.symmetric(horizontal: AppSpacing.xs, vertical: 8),
           ),
         ),
       ),
@@ -144,19 +142,18 @@ abstract final class AppTheme {
           );
         }),
         shape: const StadiumBorder(),
-        labelStyle: baseText.labelMedium?.copyWith(fontWeight: FontWeight.w600),
+        labelStyle: baseText.labelMedium?.copyWith(fontWeight: FontWeight.w500),
         secondaryLabelStyle: baseText.labelMedium?.copyWith(
-          fontWeight: FontWeight.w700,
+          fontWeight: FontWeight.w600,
           color: scheme.primary,
         ),
       ),
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: cardBg,
         surfaceTintColor: Colors.transparent,
+        constraints: const BoxConstraints(maxWidth: 560),
         showDragHandle: false,
-        elevation: 10,
-        shadowColor:
-            isLight ? const Color(0x240B1210) : const Color(0x80000000),
+        elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: const BorderRadius.vertical(
             top: Radius.circular(AppRadius.hero),
@@ -167,9 +164,7 @@ abstract final class AppTheme {
       dialogTheme: DialogThemeData(
         backgroundColor: cardBg,
         surfaceTintColor: Colors.transparent,
-        elevation: 10,
-        shadowColor:
-            isLight ? const Color(0x240B1210) : const Color(0x80000000),
+        elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.xl),
           side: BorderSide(color: borderColor),

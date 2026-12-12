@@ -5,6 +5,7 @@ import 'package:cash_flow/core/utils/currency_formatter.dart';
 import 'package:cash_flow/domain/models/budget_limit.dart';
 import 'package:cash_flow/domain/repositories/category_tag_repository.dart';
 import 'package:cash_flow/ui/components/atoms/app_gap.dart';
+import 'package:cash_flow/ui/components/atoms/category_avatar.dart';
 import 'package:cash_flow/ui/components/molecules/app_card.dart';
 import 'package:cash_flow/ui/components/molecules/confirm_dialog.dart';
 import 'package:cash_flow/ui/components/molecules/empty_state.dart';
@@ -190,12 +191,6 @@ class _BudgetManagerScreenState extends State<BudgetManagerScreen> {
             separatorBuilder: (_, _) => const AppGap.xs(),
             itemBuilder: (context, idx) {
               final item = budgets[idx];
-              final catColor = item.category != null
-                  ? AppColors.categoryColor(item.category!)
-                  : AppColors.seed;
-              final catIcon = item.category != null
-                  ? AppColors.categoryIcon(item.category!)
-                  : Icons.account_balance_wallet_rounded;
               final label = item.category != null
                   ? AppColors.categoryLabel(item.category!)
                   : item.displayName;
@@ -208,15 +203,25 @@ class _BudgetManagerScreenState extends State<BudgetManagerScreen> {
                 ),
                 child: Row(
                   children: [
-                    Container(
-                      width: 38,
-                      height: 38,
-                      decoration: BoxDecoration(
-                        color: catColor.withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(AppRadius.md),
+                    if (item.category != null)
+                      CategoryAvatar(
+                        category: item.category!,
+                        size: 38,
+                      )
+                    else
+                      Container(
+                        width: 38,
+                        height: 38,
+                        decoration: BoxDecoration(
+                          color: AppColors.seed.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(AppRadius.md),
+                        ),
+                        child: const Icon(
+                          Icons.account_balance_wallet_rounded,
+                          color: AppColors.seed,
+                          size: 20,
+                        ),
                       ),
-                      child: Icon(catIcon, color: catColor, size: 20),
-                    ),
                     const AppGap.sm(),
                     Expanded(
                       child: Column(

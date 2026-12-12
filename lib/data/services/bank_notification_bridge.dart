@@ -1,4 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
+
+import 'package:cash_flow/core/utils/home_widget_snapshot.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
@@ -8,20 +11,27 @@ class RawBankNotification {
     required this.packageName,
     required this.title,
     required this.body,
+    this.receivedAt,
+    this.eventId,
   });
 
   final String packageName;
   final String title;
   final String body;
+  final DateTime? receivedAt;
+  final String? eventId;
 }
 
 /// Platform bridge to Android `BankNotificationListenerService`.
 class BankNotificationBridge {
+  static bool get _isAndroid =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
   static const _methodChannel = MethodChannel(
-    'com.xuantruong.cash_flow/notifications',
+    'com.xtsoft.cashflow/notifications',
   );
   static const _eventChannel = EventChannel(
-    'com.xuantruong.cash_flow/notification_stream',
+    'com.xtsoft.cashflow/notification_stream',
   );
 
   Future<bool> isPermissionGranted() async {
@@ -43,39 +53,231 @@ class BankNotificationBridge {
     }
   }
 
-  Future<List<RawBankNotification>> drainPending() async {
+  Future<bool> requestPostNotificationPermission() async {
+    try {
+      return await _methodChannel.invokeMethod<bool>(
+            'requestPostNotificationPermission',
+          ) ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> isPostNotificationGranted() async {
+    try {
+      return await _methodChannel.invokeMethod<bool>(
+            'isPostNotificationGranted',
+          ) ??
+          !_isAndroid;
+    } catch (_) {
+      return !_isAndroid;
+    }
+  }
+
+  Future<bool> isCameraPermissionGranted() async {
+    try {
+      return await _methodChannel.invokeMethod<bool>(
+            'isCameraPermissionGranted',
+          ) ??
+          !_isAndroid;
+    } catch (_) {
+      return !_isAndroid;
+    }
+  }
+
+  Future<bool> requestCameraPermission() async {
+    try {
+      return await _methodChannel.invokeMethod<bool>(
+            'requestCameraPermission',
+          ) ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> openAppSettings() async {
+    try {
+      await _methodChannel.invokeMethod<bool>('openAppSettings');
+    } catch (_) {}
+  }
+
+  static final StreamController<String> _tapController =
+      StreamController<String>.broadcast();
+  static final StreamController<String> _widgetActionController =
+      StreamController<String>.broadcast();
+  static bool _methodHandlerRegistered = false;
+
+  void _ensureMethodHandler() {
+    if (_methodHandlerRegistered) return;
+    _methodHandlerRegistered = true;
+    _methodChannel.setMethodCallHandler((call) async {
+      if (call.method == 'onTransactionNotificationTapped') {
+        final id = call.arguments?.toString().trim();
+        if (id != null && id.isNotEmpty) {
+          _tapController.add(id);
+        }
+      } else if (call.method == 'onWidgetAction') {
+        final action = call.arguments?.toString().trim();
+        if (action != null && action.isNotEmpty) {
+          _widgetActionController.add(action);
+        }
+      }
+    });
+  }
+
+  Stream<String> get tappedTransactionIds {
+    _ensureMethodHandler();
+    return _tapController.stream;
+  }
+
+  Stream<String> get widgetActions {
+    _ensureMethodHandler();
+    return _widgetActionController.stream;
+  }
+
+  Future<String?> consumeTappedTransactionId() async {
+    _ensureMethodHandler();
+    try {
+      final id = await _methodChannel.invokeMethod<String>(
+        'consumeTappedTransactionId',
+      );
+      final trimmed = id?.trim();
+      return (trimmed == null || trimmed.isEmpty) ? null : trimmed;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<String?> consumeWidgetAction() async {
+    _ensureMethodHandler();
+    try {
+      final action = await _methodChannel.invokeMethod<String>(
+        'consumeWidgetAction',
+      );
+      final trimmed = action?.trim();
+      return (trimmed == null || trimmed.isEmpty) ? null : trimmed;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> updateHomeWidgets(HomeWidgetSnapshot snapshot) async {
+    try {
+      await _methodChannel.invokeMethod<void>(
+        'updateHomeWidgets',
+        snapshot.toMap(),
+      );
+    } catch (_) {}
+  }
+
+  Future<void> showLocalNotification({
+    required String title,
+    required String body,
+    String? entryId,
+  }) async {
+    try {
+      await _methodChannel.invokeMethod<bool>('showLocalNotification', {
+        'title': title,
+        'body': body,
+        if (entryId != null && entryId.isNotEmpty) 'entryId': entryId,
+      });
+    } catch (_) {}
+  }
+
+  Future<({bool enabled, Map<String, String> packages})?>
+  loadCaptureConfiguration() async {
+    try {
+      final data = await _methodChannel.invokeMapMethod<String, Object?>(
+        'notificationCaptureConfig',
+      );
+      if (data == null) return null;
+      final packages =
+          jsonDecode(data['packages'] as String) as Map<String, dynamic>;
+      return (
+        enabled: data['enabled'] == true,
+        packages: packages.cast<String, String>(),
+      );
+    } on Exception {
+      return null;
+    }
+  }
+
+  Future<void> saveCaptureConfiguration(
+    bool enabled,
+    Map<String, String> packages, {
+    List<String> knownPackages = const [],
+  }) async {
+    try {
+      await _methodChannel.invokeMethod<void>('setNotificationCaptureConfig', {
+        'enabled': enabled,
+        'packages': jsonEncode(packages),
+        'knownPackages': knownPackages,
+      });
+    } on MissingPluginException {
+      // Android-only bridge.
+    }
+  }
+
+  static const pendingPageSize = 64;
+
+  Future<bool> isListenerConnected() async {
+    try {
+      return await _methodChannel.invokeMethod<bool>(
+            'isNotificationListenerConnected',
+          ) ??
+          false;
+    } on Exception {
+      return false;
+    }
+  }
+
+  Future<void> acknowledgeAll(List<String> eventIds) async {
+    if (eventIds.isEmpty) return;
+    await _methodChannel.invokeMethod<void>('acknowledgeNotifications', {
+      'ids': eventIds,
+    });
+  }
+
+  Future<List<RawBankNotification>> pendingPage({
+    RawBankNotification? after,
+  }) async {
     try {
       final rawList = await _methodChannel.invokeListMethod<dynamic>(
-        'drainPendingNotifications',
+        'pendingNotificationPage',
+        {
+          if (after != null)
+            'afterTime': after.receivedAt?.millisecondsSinceEpoch ?? 0,
+          if (after != null) 'afterId': after.eventId,
+          'limit': pendingPageSize,
+        },
       );
-      if (rawList == null) return const [];
-      return rawList
-          .whereType<Map<dynamic, dynamic>>()
-          .map(
-            (m) => RawBankNotification(
-              packageName: (m['packageName'] ?? '').toString(),
-              title: (m['title'] ?? '').toString(),
-              body: (m['body'] ?? '').toString(),
-            ),
-          )
+      return (rawList ?? const [])
+          .whereType<Map<Object?, Object?>>()
+          .map(_decode)
           .toList();
-    } catch (_) {
+    } on MissingPluginException {
       return const [];
     }
   }
 
-  Stream<RawBankNotification> get notifications {
-    try {
-      return _eventChannel.receiveBroadcastStream().map((event) {
-        final m = event as Map<dynamic, dynamic>;
-        return RawBankNotification(
-          packageName: (m['packageName'] ?? '').toString(),
-          title: (m['title'] ?? '').toString(),
-          body: (m['body'] ?? '').toString(),
-        );
-      });
-    } catch (_) {
-      return const Stream<RawBankNotification>.empty();
-    }
+  Stream<RawBankNotification> get notifications => _eventChannel
+      .receiveBroadcastStream()
+      .where((event) => event is Map<Object?, Object?>)
+      .cast<Map<Object?, Object?>>()
+      .map(_decode);
+
+  static RawBankNotification _decode(Map<Object?, Object?> values) {
+    final ms = values['receivedAtMs'];
+    return RawBankNotification(
+      packageName: (values['packageName'] ?? '').toString(),
+      title: (values['title'] ?? '').toString(),
+      body: (values['body'] ?? '').toString(),
+      receivedAt: ms is int && ms > 0
+          ? DateTime.fromMillisecondsSinceEpoch(ms)
+          : null,
+      eventId: values['eventId'] as String?,
+    );
   }
 }

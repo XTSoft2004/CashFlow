@@ -1,5 +1,7 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:cash_flow/app/di/app_dependencies.dart';
+import 'package:cash_flow/ui/features/onboarding/views/permission_checklist_screen.dart';
 import 'package:cash_flow/ui/features/shell/views/main_shell_screen.dart';
 
 abstract final class AppRoutes {
@@ -16,14 +18,59 @@ abstract final class AppRouter {
     return switch (settings.name) {
       AppRoutes.dashboard || null => MaterialPageRoute<void>(
         settings: settings,
-        builder: (_) => MainShellScreen(dependencies: dependencies),
+        builder: (_) {
+          final shell = MainShellScreen(dependencies: dependencies);
+          return !kIsWeb && defaultTargetPlatform == TargetPlatform.android
+              ? _AndroidStartupGate(child: shell)
+              : shell;
+        },
       ),
       _ => MaterialPageRoute<void>(
         settings: settings,
-        builder: (_) => const Scaffold(
-          body: Center(child: Text('Route not found')),
-        ),
+        builder: (_) =>
+            const Scaffold(body: Center(child: Text('Route not found'))),
       ),
     };
+  }
+}
+
+class _AndroidStartupGate extends StatefulWidget {
+  const _AndroidStartupGate({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_AndroidStartupGate> createState() => _AndroidStartupGateState();
+}
+
+class _AndroidStartupGateState extends State<_AndroidStartupGate> {
+  late final _startupStatus = PermissionChecklistScreen.readCurrentStatus();
+  bool _completedChecklist = false;
+
+  @override
+  Widget build(BuildContext context) {
+    if (_completedChecklist) return widget.child;
+
+    return FutureBuilder<PermissionChecklistSnapshot>(
+      future: _startupStatus,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Scaffold(
+            body: Center(
+              child: CircularProgressIndicator(
+                semanticsLabel: 'Đang kiểm tra quyền CashFlow',
+              ),
+            ),
+          );
+        }
+        final permissions = snapshot.data;
+        if (permissions?.allGranted == true) return widget.child;
+        return PermissionChecklistScreen(
+          requiredForStartup: true,
+          initialSnapshot: permissions,
+          onContinue: () => setState(() => _completedChecklist = true),
+        );
+      },
+    );
   }
 }

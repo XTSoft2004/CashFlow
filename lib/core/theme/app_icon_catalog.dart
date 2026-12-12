@@ -70,6 +70,9 @@ abstract final class AppIconCatalog {
 
   static IconData iconFor(String key) => _byKey[key] ?? LucideIcons.tag;
 
+  static String? assetFor(String key) =>
+      _byKey.containsKey(key) ? 'assets/icons/$key.png' : null;
+
   static const List<int> paletteColorValues = [
     0xFFD97706, // Amber
     0xFF0D9488, // Teal

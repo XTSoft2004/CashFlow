@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:cash_flow/core/theme/app_colors.dart';
 import 'package:cash_flow/core/theme/app_tokens.dart';
 import 'package:cash_flow/ui/components/atoms/app_gap.dart';
@@ -67,7 +68,7 @@ class CashFlowSheetHeader extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                     if (subtitle != null && subtitle!.isNotEmpty) ...[
@@ -102,8 +103,8 @@ class CashFlowSheetHeader extends StatelessWidget {
                       border: Border.all(color: borderColor),
                     ),
                     child: Icon(
-                      Icons.close_rounded,
-                      size: 18,
+                      LucideIcons.x,
+                      size: 17,
                       color: scheme.onSurfaceVariant,
                     ),
                   ),

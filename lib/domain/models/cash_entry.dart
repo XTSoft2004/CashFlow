@@ -22,6 +22,7 @@ class CashEntry {
     this.walletName = 'Tiền mặt',
     this.tags = const [],
     this.source = CashEntrySource.manual,
+    this.isPending = false,
   }) : assert(amount >= 0, 'Amount must be non-negative');
 
   final String id;
@@ -38,6 +39,7 @@ class CashEntry {
   final String walletName;
   final List<String> tags;
   final CashEntrySource source;
+  final bool isPending;
 
   int get signedAmount => type == CashEntryType.income ? amount : -amount;
   bool get hasLocation => latitude != null && longitude != null;
@@ -58,6 +60,7 @@ class CashEntry {
     String? walletName,
     List<String>? tags,
     CashEntrySource? source,
+    bool? isPending,
   }) {
     return CashEntry(
       id: id ?? this.id,
@@ -74,6 +77,7 @@ class CashEntry {
       walletName: walletName ?? this.walletName,
       tags: tags ?? this.tags,
       source: source ?? this.source,
+      isPending: isPending ?? this.isPending,
     );
   }
 
@@ -94,7 +98,8 @@ class CashEntry {
             other.locationName == locationName &&
             other.walletName == walletName &&
             listEquals(other.tags, tags) &&
-            other.source == source;
+            other.source == source &&
+            other.isPending == isPending;
   }
 
   @override
@@ -113,5 +118,6 @@ class CashEntry {
     walletName,
     Object.hashAll(tags),
     source,
+    isPending,
   );
 }

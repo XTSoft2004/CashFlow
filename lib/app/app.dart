@@ -33,20 +33,13 @@ class _CashFlowAppState extends State<CashFlowApp> {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: _dependencies.settingsViewModel,
-      builder: (context, _) {
-        return MaterialApp(
-          title: 'CashFlow',
-          debugShowCheckedModeBanner: false,
-          theme: AppTheme.light(),
-          darkTheme: AppTheme.dark(),
-          themeMode: _dependencies.settingsViewModel.state.themeMode,
-          initialRoute: AppRoutes.dashboard,
-          onGenerateRoute: (settings) =>
-              AppRouter.onGenerateRoute(settings, _dependencies),
-        );
-      },
+    return MaterialApp(
+      title: 'CashFlow',
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.light(),
+      initialRoute: AppRoutes.dashboard,
+      onGenerateRoute: (settings) =>
+          AppRouter.onGenerateRoute(settings, _dependencies),
     );
   }
 }

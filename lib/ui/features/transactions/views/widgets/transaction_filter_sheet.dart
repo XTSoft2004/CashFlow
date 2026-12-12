@@ -82,6 +82,45 @@ class _TransactionFilterSheetState extends State<TransactionFilterSheet> {
     });
   }
 
+  String _formatDate(DateTime d) {
+    final dd = d.day.toString().padLeft(2, '0');
+    final mm = d.month.toString().padLeft(2, '0');
+    return '$dd/$mm/${d.year}';
+  }
+
+  Future<void> _pickSingleDate({required bool isStart}) async {
+    final now = DateTime.now();
+    final current = isStart ? _draft.startDate : _draft.endDate;
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: current ?? now,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(now.year + 1, 12, 31),
+      helpText: isStart ? 'Chọn từ ngày' : 'Chọn đến ngày',
+      cancelText: 'Hủy',
+      confirmText: 'Chọn',
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      var start = isStart ? picked : _draft.startDate;
+      var end = isStart ? _draft.endDate : picked;
+      if (start != null && end != null && start.isAfter(end)) {
+        if (isStart) {
+          end = start;
+        } else {
+          start = end;
+        }
+      }
+      _draft = _draft.copyWith(
+        startDate: start,
+        endDate: end,
+        datePreset: DateFilterPreset.all,
+        clearYear: true,
+        clearMonth: true,
+      );
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
@@ -105,12 +144,9 @@ class _TransactionFilterSheetState extends State<TransactionFilterSheet> {
 
     return SafeArea(
       top: false,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.sizeOf(context).height * 0.88,
-        ),
+      child: SizedBox(
+        height: MediaQuery.sizeOf(context).height * 0.85,
         child: Column(
-          mainAxisSize: MainAxisSize.min,
           children: [
             CashFlowSheetHeader(
               title: 'Bộ lọc giao dịch',
@@ -125,17 +161,15 @@ class _TransactionFilterSheetState extends State<TransactionFilterSheet> {
                 child: const Text('Đặt lại'),
               ),
             ),
-            Flexible(
-              child: SingleChildScrollView(
+            Expanded(
+              child: ListView(
                 padding: EdgeInsets.fromLTRB(
                   AppSpacing.md,
                   AppSpacing.xs,
                   AppSpacing.md,
                   MediaQuery.viewInsetsOf(context).bottom + AppSpacing.md,
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
+                children: [
                     TextField(
                       controller: _searchController,
                       decoration: const InputDecoration(
@@ -159,20 +193,13 @@ class _TransactionFilterSheetState extends State<TransactionFilterSheet> {
                             spacing: AppSpacing.xs,
                             runSpacing: AppSpacing.xxs,
                             children: DateFilterPreset.values.map((preset) {
-                              final label = switch (preset) {
-                                DateFilterPreset.all => 'Tất cả',
-                                DateFilterPreset.today => 'Hôm nay',
-                                DateFilterPreset.thisWeek => 'Tuần này',
-                                DateFilterPreset.thisMonth => 'Tháng này',
-                                DateFilterPreset.thisYear => 'Năm nay',
-                              };
-                              return ChoiceChip(
-                                label: Text(label),
+                              return _FilterPill(
+                                label: preset.label,
                                 selected: _draft.datePreset == preset,
-                                visualDensity: VisualDensity.compact,
-                                onSelected: (_) => setState(
+                                onTap: () => setState(
                                   () => _draft = _draft.copyWith(
                                     datePreset: preset,
+                                    clearDateRange: true,
                                     clearYear: preset != DateFilterPreset.all,
                                     clearMonth: preset != DateFilterPreset.all,
                                   ),
@@ -181,68 +208,131 @@ class _TransactionFilterSheetState extends State<TransactionFilterSheet> {
                             }).toList(),
                           ),
                           const AppGap.sm(),
-                          Text('Theo Năm', style: textTheme.labelLarge),
-                          const AppGap.xs(),
-                          Wrap(
-                            spacing: AppSpacing.xs,
-                            runSpacing: AppSpacing.xxs,
+                          Row(
                             children: [
-                              ChoiceChip(
-                                label: const Text('Mọi năm'),
-                                selected: _draft.selectedYear == null,
-                                visualDensity: VisualDensity.compact,
-                                onSelected: (_) => setState(
-                                  () => _draft = _draft.copyWith(
-                                    clearYear: true,
-                                  ),
-                                ),
-                              ),
-                              ...years.map((y) {
-                                return ChoiceChip(
-                                  label: Text('$y'),
-                                  selected: _draft.selectedYear == y,
-                                  visualDensity: VisualDensity.compact,
-                                  onSelected: (_) => setState(
+                              Text('Khoảng ngày', style: textTheme.labelLarge),
+                              const Spacer(),
+                              if (_draft.startDate != null ||
+                                  _draft.endDate != null)
+                                GestureDetector(
+                                  onTap: () => setState(
                                     () => _draft = _draft.copyWith(
-                                      selectedYear: y,
-                                      datePreset: DateFilterPreset.all,
+                                      clearDateRange: true,
                                     ),
                                   ),
-                                );
-                              }),
+                                  child: Text(
+                                    'Xóa ngày',
+                                    style: textTheme.labelSmall?.copyWith(
+                                      color: scheme.primary,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                          const AppGap.xs(),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: _DatePickerBox(
+                                  label: 'Từ ngày',
+                                  value: _draft.startDate != null
+                                      ? _formatDate(_draft.startDate!)
+                                      : 'Chọn ngày',
+                                  active: _draft.startDate != null,
+                                  onTap: () => _pickSingleDate(isStart: true),
+                                ),
+                              ),
+                              const AppGap.xs(),
+                              Expanded(
+                                child: _DatePickerBox(
+                                  label: 'Đến ngày',
+                                  value: _draft.endDate != null
+                                      ? _formatDate(_draft.endDate!)
+                                      : 'Chọn ngày',
+                                  active: _draft.endDate != null,
+                                  onTap: () => _pickSingleDate(isStart: false),
+                                ),
+                              ),
                             ],
                           ),
                           const AppGap.sm(),
-                          Text('Theo Tháng', style: textTheme.labelLarge),
+                          Text('Theo Tháng / Năm', style: textTheme.labelLarge),
                           const AppGap.xs(),
-                          Wrap(
-                            spacing: AppSpacing.xxs + 2,
-                            runSpacing: AppSpacing.xxs,
+                          Row(
                             children: [
-                              ChoiceChip(
-                                label: const Text('Mọi tháng'),
-                                selected: _draft.selectedMonth == null,
-                                visualDensity: VisualDensity.compact,
-                                onSelected: (_) => setState(
-                                  () => _draft = _draft.copyWith(
-                                    clearMonth: true,
+                              Expanded(
+                                child: DropdownButtonFormField<int?>(
+                                  initialValue: _draft.selectedMonth,
+                                  isDense: true,
+                                  decoration: const InputDecoration(
+                                    isDense: true,
+                                    labelText: 'Tháng',
+                                    contentPadding: EdgeInsets.symmetric(
+                                      horizontal: AppSpacing.sm,
+                                      vertical: AppSpacing.xs + 2,
+                                    ),
+                                  ),
+                                  items: [
+                                    const DropdownMenuItem<int?>(
+                                      value: null,
+                                      child: Text('Mọi tháng'),
+                                    ),
+                                    ...List.generate(12, (idx) {
+                                      final m = idx + 1;
+                                      return DropdownMenuItem<int?>(
+                                        value: m,
+                                        child: Text('Tháng $m'),
+                                      );
+                                    }),
+                                  ],
+                                  onChanged: (m) => setState(
+                                    () => _draft = m == null
+                                        ? _draft.copyWith(clearMonth: true)
+                                        : _draft.copyWith(
+                                            selectedMonth: m,
+                                            datePreset: DateFilterPreset.all,
+                                            clearDateRange: true,
+                                          ),
                                   ),
                                 ),
                               ),
-                              ...List.generate(12, (idx) {
-                                final m = idx + 1;
-                                return ChoiceChip(
-                                  label: Text('T$m'),
-                                  selected: _draft.selectedMonth == m,
-                                  visualDensity: VisualDensity.compact,
-                                  onSelected: (_) => setState(
-                                    () => _draft = _draft.copyWith(
-                                      selectedMonth: m,
-                                      datePreset: DateFilterPreset.all,
+                              const AppGap.xs(),
+                              Expanded(
+                                child: DropdownButtonFormField<int?>(
+                                  initialValue: _draft.selectedYear,
+                                  isDense: true,
+                                  decoration: const InputDecoration(
+                                    isDense: true,
+                                    labelText: 'Năm',
+                                    contentPadding: EdgeInsets.symmetric(
+                                      horizontal: AppSpacing.sm,
+                                      vertical: AppSpacing.xs + 2,
                                     ),
                                   ),
-                                );
-                              }),
+                                  items: [
+                                    const DropdownMenuItem<int?>(
+                                      value: null,
+                                      child: Text('Mọi năm'),
+                                    ),
+                                    ...years.map(
+                                      (y) => DropdownMenuItem<int?>(
+                                        value: y,
+                                        child: Text('$y'),
+                                      ),
+                                    ),
+                                  ],
+                                  onChanged: (y) => setState(
+                                    () => _draft = y == null
+                                        ? _draft.copyWith(clearYear: true)
+                                        : _draft.copyWith(
+                                            selectedYear: y,
+                                            datePreset: DateFilterPreset.all,
+                                            clearDateRange: true,
+                                          ),
+                                  ),
+                                ),
+                              ),
                             ],
                           ),
                         ],
@@ -259,30 +349,27 @@ class _TransactionFilterSheetState extends State<TransactionFilterSheet> {
                           Wrap(
                             spacing: AppSpacing.xs,
                             children: [
-                              ChoiceChip(
-                                label: const Text('Tất cả'),
+                              _FilterPill(
+                                label: 'Tất cả',
                                 selected: _draft.type == null,
-                                visualDensity: VisualDensity.compact,
-                                onSelected: (_) => setState(
+                                onTap: () => setState(
                                   () =>
                                       _draft = _draft.copyWith(clearType: true),
                                 ),
                               ),
-                              ChoiceChip(
-                                label: const Text('Chi tiêu'),
+                              _FilterPill(
+                                label: 'Chi tiêu',
                                 selected: _draft.type == CashEntryType.expense,
-                                visualDensity: VisualDensity.compact,
-                                onSelected: (_) => setState(
+                                onTap: () => setState(
                                   () => _draft = _draft.copyWith(
                                     type: CashEntryType.expense,
                                   ),
                                 ),
                               ),
-                              ChoiceChip(
-                                label: const Text('Thu nhập'),
+                              _FilterPill(
+                                label: 'Thu nhập',
                                 selected: _draft.type == CashEntryType.income,
-                                visualDensity: VisualDensity.compact,
-                                onSelected: (_) => setState(
+                                onTap: () => setState(
                                   () => _draft = _draft.copyWith(
                                     type: CashEntryType.income,
                                   ),
@@ -358,14 +445,13 @@ class _TransactionFilterSheetState extends State<TransactionFilterSheet> {
                             runSpacing: AppSpacing.xxs,
                             children: categories.map((cat) {
                               final selected = _draft.category == cat;
-                              return FilterChip(
-                                label: Text(AppColors.categoryLabel(cat)),
+                              return _FilterPill(
+                                label: AppColors.categoryLabel(cat),
                                 selected: selected,
-                                visualDensity: VisualDensity.compact,
-                                onSelected: (v) => setState(
-                                  () => _draft = v
-                                      ? _draft.copyWith(category: cat)
-                                      : _draft.copyWith(clearCategory: true),
+                                onTap: () => setState(
+                                  () => _draft = selected
+                                      ? _draft.copyWith(clearCategory: true)
+                                      : _draft.copyWith(category: cat),
                                 ),
                               );
                             }).toList(),
@@ -378,15 +464,14 @@ class _TransactionFilterSheetState extends State<TransactionFilterSheet> {
                             runSpacing: AppSpacing.xxs,
                             children: wallets.map((w) {
                               final selected = _draft.walletName == w;
-                              return FilterChip(
-                                avatar: WalletAvatar(walletName: w, size: 18),
-                                label: Text(w),
+                              return _FilterPill(
+                                leading: WalletAvatar(walletName: w, size: 16),
+                                label: w,
                                 selected: selected,
-                                visualDensity: VisualDensity.compact,
-                                onSelected: (v) => setState(
-                                  () => _draft = v
-                                      ? _draft.copyWith(walletName: w)
-                                      : _draft.copyWith(clearWallet: true),
+                                onTap: () => setState(
+                                  () => _draft = selected
+                                      ? _draft.copyWith(clearWallet: true)
+                                      : _draft.copyWith(walletName: w),
                                 ),
                               );
                             }).toList(),
@@ -428,7 +513,6 @@ class _TransactionFilterSheetState extends State<TransactionFilterSheet> {
                   ],
                 ),
               ),
-            ),
             Container(
               padding: const EdgeInsets.fromLTRB(
                 AppSpacing.md,
@@ -456,10 +540,140 @@ class _TransactionFilterSheetState extends State<TransactionFilterSheet> {
                   icon: const Icon(Icons.check_rounded),
                   label: Text(
                     _draft.activeCount == 0
-                        ? 'Áp dụng bộ lọc'
-                        : 'Áp dụng (${_draft.activeCount} tiêu chí)',
+                        ? 'Xác nhận lọc'
+                        : 'Xác nhận lọc (${_draft.activeCount} tiêu chí)',
                   ),
                 ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DatePickerBox extends StatelessWidget {
+  const _DatePickerBox({
+    required this.label,
+    required this.value,
+    required this.active,
+    required this.onTap,
+  });
+
+  final String label;
+  final String value;
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final borderColor = AppColors.borderFor(context);
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(AppRadius.md),
+      child: Container(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.sm,
+          vertical: AppSpacing.xs + 2,
+        ),
+        decoration: BoxDecoration(
+          color: active
+              ? scheme.primary.withValues(alpha: 0.08)
+              : AppColors.softSurfaceFor(context),
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          border: Border.all(
+            color: active
+                ? scheme.primary.withValues(alpha: 0.5)
+                : borderColor,
+          ),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              Icons.calendar_today_rounded,
+              size: 15,
+              color: active ? scheme.primary : scheme.onSurfaceVariant,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    label,
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                  Text(
+                    value,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: active ? scheme.primary : scheme.onSurface,
+                      fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FilterPill extends StatelessWidget {
+  const _FilterPill({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.leading,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final Widget? leading;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final borderColor = AppColors.borderFor(context);
+    return GestureDetector(
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: Container(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.sm,
+          vertical: AppSpacing.xs - 1,
+        ),
+        decoration: BoxDecoration(
+          color: selected
+              ? scheme.primary.withValues(alpha: 0.14)
+              : AppColors.softSurfaceFor(context),
+          borderRadius: AppRadius.chip,
+          border: Border.all(
+            color: selected
+                ? scheme.primary.withValues(alpha: 0.5)
+                : borderColor,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (leading != null) ...[
+              leading!,
+              const SizedBox(width: 6),
+            ],
+            Text(
+              label,
+              style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                color: selected ? scheme.primary : scheme.onSurface,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
               ),
             ),
           ],

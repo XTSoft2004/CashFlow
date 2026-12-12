@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_today_label">Hôm nay · Chi tiêu</string>
+    <string name="widget_today_desc">Xem nhanh tổng chi, thu và số giao dịch hôm nay</string>
+    <string name="widget_qr_label">Quét VietQR nhanh</string>
+    <string name="widget_qr_desc">Mở thẳng camera quét mã VietQR để chuyển tiền và ghi nhận</string>
+    <string name="widget_month_label">Tổng quan tháng</string>
+    <string name="widget_month_desc">Số dư ròng, thu chi tháng này và tiến độ hạn mức</string>
+    <string name="widget_budget_label">Hạn mức chi tiêu</string>
+    <string name="widget_budget_desc">Theo dõi % hạn mức tháng đã sử dụng và số tiền còn lại</string>
+    <string name="widget_recent_label">Giao dịch gần đây</string>
+    <string name="widget_recent_desc">3 giao dịch mới nhất kèm nút thêm nhanh</string>
+    <string name="widget_actions_label">Thao tác nhanh CashFlow</string>
+    <string name="widget_actions_desc">Lối tắt Nhập tay, Quét QR và Lịch sử giao dịch</string>
+</resources>

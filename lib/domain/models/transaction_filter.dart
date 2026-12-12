@@ -1,7 +1,31 @@
 import 'package:flutter/foundation.dart';
 import 'package:cash_flow/domain/models/cash_entry.dart';
 
-enum DateFilterPreset { all, today, thisWeek, thisMonth, thisYear }
+enum DateFilterPreset {
+  all,
+  today,
+  yesterday,
+  last7Days,
+  last30Days,
+  thisWeek,
+  thisMonth,
+  lastMonth,
+  thisYear,
+}
+
+extension DateFilterPresetLabel on DateFilterPreset {
+  String get label => switch (this) {
+    DateFilterPreset.all => 'Tất cả',
+    DateFilterPreset.today => 'Hôm nay',
+    DateFilterPreset.yesterday => 'Hôm qua',
+    DateFilterPreset.last7Days => '7 ngày qua',
+    DateFilterPreset.last30Days => '30 ngày qua',
+    DateFilterPreset.thisWeek => 'Tuần này',
+    DateFilterPreset.thisMonth => 'Tháng này',
+    DateFilterPreset.lastMonth => 'Tháng trước',
+    DateFilterPreset.thisYear => 'Năm nay',
+  };
+}
 
 /// Multi-criteria filter applied across Transaction List, Calendar, Map, and Stats.
 @immutable
@@ -12,6 +36,8 @@ class TransactionFilter {
     this.walletName,
     this.source,
     this.datePreset = DateFilterPreset.all,
+    this.startDate,
+    this.endDate,
     this.selectedYear,
     this.selectedMonth,
     this.onlyWithPhotos = false,
@@ -26,6 +52,8 @@ class TransactionFilter {
   final String? walletName;
   final CashEntrySource? source;
   final DateFilterPreset datePreset;
+  final DateTime? startDate;
+  final DateTime? endDate;
   final int? selectedYear;
   final int? selectedMonth;
   final bool onlyWithPhotos;
@@ -40,6 +68,8 @@ class TransactionFilter {
       walletName == null &&
       source == null &&
       datePreset == DateFilterPreset.all &&
+      startDate == null &&
+      endDate == null &&
       selectedYear == null &&
       selectedMonth == null &&
       !onlyWithPhotos &&
@@ -55,6 +85,7 @@ class TransactionFilter {
     if (walletName != null) count++;
     if (source != null) count++;
     if (datePreset != DateFilterPreset.all) count++;
+    if (startDate != null || endDate != null) count++;
     if (selectedYear != null) count++;
     if (selectedMonth != null) count++;
     if (onlyWithPhotos) count++;
@@ -84,6 +115,18 @@ class TransactionFilter {
       if (!inTitle && !inNote && !inLocation && !inTags) return false;
     }
 
+    if (startDate != null) {
+      final start = DateTime(startDate!.year, startDate!.month, startDate!.day);
+      if (entry.occurredAt.isBefore(start)) return false;
+    }
+    if (endDate != null) {
+      final endExclusive = DateTime(
+        endDate!.year,
+        endDate!.month,
+        endDate!.day,
+      ).add(const Duration(days: 1));
+      if (!entry.occurredAt.isBefore(endExclusive)) return false;
+    }
     if (selectedYear != null && entry.occurredAt.year != selectedYear!) {
       return false;
     }
@@ -101,6 +144,27 @@ class TransactionFilter {
           if (d.year != ref.year || d.month != ref.month || d.day != ref.day) {
             return false;
           }
+        case DateFilterPreset.yesterday:
+          final y = DateTime(ref.year, ref.month, ref.day).subtract(
+            const Duration(days: 1),
+          );
+          if (d.year != y.year || d.month != y.month || d.day != y.day) {
+            return false;
+          }
+        case DateFilterPreset.last7Days:
+          final start = DateTime(
+            ref.year,
+            ref.month,
+            ref.day,
+          ).subtract(const Duration(days: 6));
+          if (d.isBefore(start)) return false;
+        case DateFilterPreset.last30Days:
+          final start = DateTime(
+            ref.year,
+            ref.month,
+            ref.day,
+          ).subtract(const Duration(days: 29));
+          if (d.isBefore(start)) return false;
         case DateFilterPreset.thisWeek:
           final startOfWeek = DateTime(
             ref.year,
@@ -111,6 +175,11 @@ class TransactionFilter {
           if (d.isBefore(startOfWeek) || !d.isBefore(endOfWeek)) return false;
         case DateFilterPreset.thisMonth:
           if (d.year != ref.year || d.month != ref.month) return false;
+        case DateFilterPreset.lastMonth:
+          final prevMonth = DateTime(ref.year, ref.month - 1);
+          if (d.year != prevMonth.year || d.month != prevMonth.month) {
+            return false;
+          }
         case DateFilterPreset.thisYear:
           if (d.year != ref.year) return false;
       }
@@ -129,6 +198,9 @@ class TransactionFilter {
     CashEntrySource? source,
     bool clearSource = false,
     DateFilterPreset? datePreset,
+    DateTime? startDate,
+    DateTime? endDate,
+    bool clearDateRange = false,
     int? selectedYear,
     bool clearYear = false,
     int? selectedMonth,
@@ -147,6 +219,8 @@ class TransactionFilter {
       walletName: clearWallet ? null : (walletName ?? this.walletName),
       source: clearSource ? null : (source ?? this.source),
       datePreset: datePreset ?? this.datePreset,
+      startDate: clearDateRange ? null : (startDate ?? this.startDate),
+      endDate: clearDateRange ? null : (endDate ?? this.endDate),
       selectedYear: clearYear ? null : (selectedYear ?? this.selectedYear),
       selectedMonth: clearMonth ? null : (selectedMonth ?? this.selectedMonth),
       onlyWithPhotos: onlyWithPhotos ?? this.onlyWithPhotos,

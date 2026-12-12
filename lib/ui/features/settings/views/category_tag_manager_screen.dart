@@ -11,6 +11,7 @@ import 'package:cash_flow/domain/models/tag_item.dart';
 import 'package:cash_flow/domain/models/wallet_item.dart';
 import 'package:cash_flow/domain/repositories/category_tag_repository.dart';
 import 'package:cash_flow/ui/components/atoms/app_gap.dart';
+import 'package:cash_flow/ui/components/atoms/category_avatar.dart';
 import 'package:cash_flow/ui/components/atoms/wallet_avatar.dart';
 import 'package:cash_flow/ui/components/molecules/app_card.dart';
 import 'package:cash_flow/ui/components/molecules/confirm_dialog.dart';
@@ -18,6 +19,8 @@ import 'package:cash_flow/ui/components/molecules/empty_state.dart';
 import 'package:cash_flow/ui/components/organisms/cashflow_header.dart';
 import 'package:cash_flow/ui/components/organisms/cashflow_sheet_header.dart';
 import 'package:cash_flow/ui/features/analytics/view_models/analytics_view_model.dart';
+import 'package:cash_flow/ui/features/auto_sync/view_models/auto_sync_view_model.dart';
+import 'package:cash_flow/ui/features/auto_sync/views/widgets/wallet_gmail_sync_panel.dart';
 
 enum CategoryTagManagerMode { category, tag, wallet }
 
@@ -28,14 +31,31 @@ class CategoryTagManagerScreen extends StatelessWidget {
     required this.mode,
     required this.repository,
     this.analyticsViewModel,
+    this.autoSyncViewModel,
   });
 
   final CategoryTagManagerMode mode;
   final CategoryTagRepository repository;
   final AnalyticsViewModel? analyticsViewModel;
+  final AutoSyncViewModel? autoSyncViewModel;
 
   bool get _isCategory => mode == CategoryTagManagerMode.category;
   bool get _isWallet => mode == CategoryTagManagerMode.wallet;
+
+  /// Opens the wallet add/edit bottom sheet directly without navigating to the
+  /// full management screen.
+  static void openWalletEditor(
+    BuildContext context, {
+    required CategoryTagRepository repository,
+    AutoSyncViewModel? autoSyncViewModel,
+    WalletItem? wallet,
+  }) {
+    CategoryTagManagerScreen(
+      mode: CategoryTagManagerMode.wallet,
+      repository: repository,
+      autoSyncViewModel: autoSyncViewModel,
+    )._openEditor(context, wallet: wallet);
+  }
 
   String get _title => switch (mode) {
     CategoryTagManagerMode.category => 'Quản lý danh mục',
@@ -57,6 +77,15 @@ class CategoryTagManagerScreen extends StatelessWidget {
             .firstOrNull
         : null;
 
+    final existingNames = switch (mode) {
+      CategoryTagManagerMode.category =>
+        repository.currentCategories.map((c) => c.name).toList(),
+      CategoryTagManagerMode.tag =>
+        repository.currentTags.map((t) => t.name).toList(),
+      CategoryTagManagerMode.wallet =>
+        repository.currentWallets.map((w) => w.name).toList(),
+    };
+
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -65,6 +94,8 @@ class CategoryTagManagerScreen extends StatelessWidget {
       builder: (_) => _CategoryTagEditorSheet(
         mode: mode,
         initialName: category?.name ?? tag?.name ?? wallet?.name ?? '',
+        existingNames: existingNames,
+        autoSyncViewModel: autoSyncViewModel,
         initialIconKey:
             category?.iconKey ??
             tag?.iconKey ??
@@ -187,6 +218,26 @@ class CategoryTagManagerScreen extends StatelessWidget {
               itemBuilder: (context, idx) {
                 final item = wallets[idx];
                 final color = Color(item.colorValue);
+                final gmailCfg =
+                    autoSyncViewModel?.state.configForWallet(item.name);
+                final activeCount = (autoSyncViewModel?.state
+                            .configsForWallet(item.name)
+                            .where((c) => c.isConfigured)
+                            .length ??
+                        0) +
+                    ((autoSyncViewModel?.state.notificationPermissionGranted ??
+                            false)
+                        ? 1
+                        : 0);
+                final hasGmail = gmailCfg?.isConfigured ?? false;
+                final hasAutoSync =
+                    BankNotificationParser.supportsAutoSync(item.name);
+                final subtitleText = hasGmail
+                    ? 'Gmail: ${gmailCfg!.email} · $activeCount/3 nguồn'
+                    : (hasAutoSync
+                        ? 'Hỗ trợ Auto-Sync thông báo'
+                        : 'Chỉ nhập thủ công');
+                final isHighlighted = hasGmail || hasAutoSync;
                 return AppCard(
                   padding: const EdgeInsets.symmetric(
                     horizontal: AppSpacing.sm + 2,
@@ -213,16 +264,13 @@ class CategoryTagManagerScreen extends StatelessWidget {
                             Row(
                               children: [
                                 Icon(
-                                  BankNotificationParser.supportsAutoSync(
-                                        item.name,
-                                      )
-                                      ? Icons.bolt_rounded
-                                      : Icons.edit_note_rounded,
+                                  hasGmail
+                                      ? Icons.mail_outline_rounded
+                                      : (hasAutoSync
+                                          ? Icons.bolt_rounded
+                                          : Icons.edit_note_rounded),
                                   size: 14,
-                                  color:
-                                      BankNotificationParser.supportsAutoSync(
-                                        item.name,
-                                      )
+                                  color: isHighlighted
                                       ? AppColors.incomeFor(context)
                                       : Theme.of(
                                           context,
@@ -231,21 +279,14 @@ class CategoryTagManagerScreen extends StatelessWidget {
                                 const SizedBox(width: 4),
                                 Expanded(
                                   child: Text(
-                                    BankNotificationParser.supportsAutoSync(
-                                          item.name,
-                                        )
-                                        ? 'Hỗ trợ Auto-Sync thông báo'
-                                        : 'Chỉ nhập thủ công',
+                                    subtitleText,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: Theme.of(context)
                                         .textTheme
                                         .labelSmall
                                         ?.copyWith(
-                                          color:
-                                              BankNotificationParser.supportsAutoSync(
-                                                item.name,
-                                              )
+                                          color: isHighlighted
                                               ? AppColors.incomeFor(context)
                                               : Theme.of(
                                                   context,
@@ -315,18 +356,11 @@ class CategoryTagManagerScreen extends StatelessWidget {
                   ),
                   child: Row(
                     children: [
-                      Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: color.withValues(alpha: 0.14),
-                          borderRadius: BorderRadius.circular(AppRadius.md),
-                        ),
-                        child: Icon(
-                          AppIconCatalog.iconFor(item.iconKey),
-                          color: color,
-                          size: 20,
-                        ),
+                      CategoryAvatar(
+                        category: item.key,
+                        iconKey: item.iconKey,
+                        color: color,
+                        size: 40,
                       ),
                       const AppGap.sm(),
                       Expanded(
@@ -435,18 +469,11 @@ class CategoryTagManagerScreen extends StatelessWidget {
                 ),
                 child: Row(
                   children: [
-                    Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        color: primary.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(AppRadius.md),
-                      ),
-                      child: Icon(
-                        AppIconCatalog.iconFor(item.iconKey),
-                        color: primary,
-                        size: 20,
-                      ),
+                    CategoryAvatar(
+                      category: item.name,
+                      iconKey: item.iconKey,
+                      color: primary,
+                      size: 40,
                     ),
                     const AppGap.sm(),
                     Expanded(
@@ -497,6 +524,8 @@ class _CategoryTagEditorSheet extends StatefulWidget {
     required this.initialColorValue,
     required this.initialLimitAmount,
     required this.onSave,
+    this.existingNames = const [],
+    this.autoSyncViewModel,
   });
 
   final CategoryTagManagerMode mode;
@@ -504,6 +533,8 @@ class _CategoryTagEditorSheet extends StatefulWidget {
   final String initialIconKey;
   final int initialColorValue;
   final int initialLimitAmount;
+  final List<String> existingNames;
+  final AutoSyncViewModel? autoSyncViewModel;
   final void Function(
     String name,
     String iconKey,
@@ -520,10 +551,14 @@ class _CategoryTagEditorSheetState extends State<_CategoryTagEditorSheet> {
   late final TextEditingController _nameController;
   late final TextEditingController _bankSearchController;
   late final TextEditingController _limitController;
+  late final ScrollController _scrollController;
+  late final FocusNode _bankSearchFocusNode;
+  double _lastBottomInset = 0;
   late String _iconKey;
   late int _colorValue;
   String _bankQuery = '';
   bool _onlyAutoSyncBanks = false;
+  String? _nameError;
 
   bool get _hasColor => widget.mode == CategoryTagManagerMode.category;
   bool get _hasIconPicker => widget.mode != CategoryTagManagerMode.wallet;
@@ -538,6 +573,8 @@ class _CategoryTagEditorSheetState extends State<_CategoryTagEditorSheet> {
           ? CurrencyFormatter.formatThousands(widget.initialLimitAmount)
           : '0',
     );
+    _scrollController = ScrollController();
+    _bankSearchFocusNode = FocusNode();
     _iconKey = widget.initialIconKey;
     _colorValue = widget.initialColorValue;
   }
@@ -547,12 +584,32 @@ class _CategoryTagEditorSheetState extends State<_CategoryTagEditorSheet> {
     _nameController.dispose();
     _bankSearchController.dispose();
     _limitController.dispose();
+    _scrollController.dispose();
+    _bankSearchFocusNode.dispose();
     super.dispose();
+  }
+
+  static String _normalizeName(String value) =>
+      value.trim().toLowerCase().replaceAll(' ', '');
+
+  bool _isDuplicateName(String candidate) {
+    final norm = _normalizeName(candidate);
+    if (norm.isEmpty) return false;
+    final initialNorm = _normalizeName(widget.initialName);
+    if (norm == initialNorm) return false;
+    return widget.existingNames.any((e) => _normalizeName(e) == norm);
   }
 
   void _submit() {
     final name = _nameController.text.trim();
-    if (name.isEmpty) return;
+    if (name.isEmpty) {
+      setState(() => _nameError = 'Vui lòng nhập tên.');
+      return;
+    }
+    if (_isDuplicateName(name)) {
+      setState(() => _nameError = '"$name" đã tồn tại trong danh sách.');
+      return;
+    }
     final limit = CurrencyFormatter.parseVnd(_limitController.text) ?? 0;
     widget.onSave(name, _iconKey, _colorValue, limit);
     Navigator.of(context).pop();
@@ -577,20 +634,38 @@ class _CategoryTagEditorSheetState extends State<_CategoryTagEditorSheet> {
       CategoryTagManagerMode.wallet => 'Tên ví / ngân hàng (vd: BIDV, ACB)',
     };
 
-    return SafeArea(
-      top: false,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          CashFlowSheetHeader(title: sheetTitle),
-          Flexible(
-            child: SingleChildScrollView(
-              padding: EdgeInsets.fromLTRB(
-                AppSpacing.md,
-                AppSpacing.xs,
-                AppSpacing.md,
-                MediaQuery.viewInsetsOf(context).bottom + AppSpacing.md,
-              ),
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    if (bottomInset > _lastBottomInset &&
+        widget.mode == CategoryTagManagerMode.wallet &&
+        !_bankSearchFocusNode.hasFocus) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_scrollController.hasClients) return;
+        _scrollController.animateTo(
+          _scrollController.position.maxScrollExtent,
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+        );
+      });
+    }
+    _lastBottomInset = bottomInset;
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: bottomInset),
+      child: SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            CashFlowSheetHeader(title: sheetTitle),
+            Flexible(
+              child: SingleChildScrollView(
+                controller: _scrollController,
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.md,
+                  AppSpacing.xs,
+                  AppSpacing.md,
+                  AppSpacing.md,
+                ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -638,6 +713,7 @@ class _CategoryTagEditorSheetState extends State<_CategoryTagEditorSheet> {
               const AppGap.xs(),
               TextField(
                 controller: _bankSearchController,
+                focusNode: _bankSearchFocusNode,
                 onChanged: (v) => setState(() => _bankQuery = v.trim()),
                 decoration: const InputDecoration(
                   isDense: true,
@@ -670,7 +746,7 @@ class _CategoryTagEditorSheetState extends State<_CategoryTagEditorSheet> {
                       return sa ? -1 : 1;
                     });
                   final gridHeight =
-                      (MediaQuery.sizeOf(context).height * 0.46).clamp(216.0, 420.0);
+                      (MediaQuery.sizeOf(context).height * 0.24).clamp(168.0, 236.0);
                   return SizedBox(
                     height: gridHeight,
                     child: GridView.builder(
@@ -708,6 +784,7 @@ class _CategoryTagEditorSheetState extends State<_CategoryTagEditorSheet> {
                           onTap: () => setState(() {
                             _nameController.text = bank.shortName;
                             _iconKey = 'creditCard';
+                            _nameError = null;
                           }),
                           borderRadius: BorderRadius.circular(AppRadius.md),
                           child: Container(
@@ -776,69 +853,36 @@ class _CategoryTagEditorSheetState extends State<_CategoryTagEditorSheet> {
                 },
               ),
             ],
-            const AppGap.sm(),
-            TextField(
-              controller: _nameController,
-              decoration: InputDecoration(
-                isDense: true,
-                hintText: hint,
-                prefixIcon: Icon(
-                  AppIconCatalog.iconFor(_iconKey),
-                  color: selectedColor,
-                ),
-              ),
-            ),
-            if (widget.mode == CategoryTagManagerMode.wallet)
-              ValueListenableBuilder<TextEditingValue>(
-                valueListenable: _nameController,
-                builder: (context, value, _) {
-                  final typed = value.text.trim();
-                  if (typed.isEmpty) return const SizedBox.shrink();
-                  final supported =
-                      BankNotificationParser.supportsAutoSync(typed);
-                  final statusColor = supported
-                      ? AppColors.incomeFor(context)
-                      : scheme.onSurfaceVariant;
-                  return Padding(
-                    padding: const EdgeInsets.only(top: AppSpacing.xs),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.sm,
-                        vertical: AppSpacing.xs,
-                      ),
-                      decoration: BoxDecoration(
-                        color: supported
-                            ? statusColor.withValues(alpha: 0.1)
-                            : scheme.surfaceContainer,
-                        borderRadius: BorderRadius.circular(AppRadius.sm),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            supported
-                                ? Icons.bolt_rounded
-                                : Icons.edit_note_rounded,
-                            size: 16,
-                            color: statusColor,
-                          ),
-                          const AppGap.xs(),
-                          Expanded(
-                            child: Text(
-                              supported
-                                  ? 'Hỗ trợ tự động đọc biến động số dư'
-                                  : 'Chỉ nhập thủ công (chưa hỗ trợ đọc thông báo)',
-                              style: textTheme.labelSmall?.copyWith(
-                                color: statusColor,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                        ],
+            if (widget.mode != CategoryTagManagerMode.wallet) ...[
+              const AppGap.sm(),
+              TextField(
+                controller: _nameController,
+                onChanged: (_) {
+                  if (_nameError != null) {
+                    setState(() => _nameError = null);
+                  }
+                },
+                decoration: InputDecoration(
+                  isDense: true,
+                  hintText: hint,
+                  errorText: _nameError,
+                  prefixIcon: Padding(
+                    padding: const EdgeInsets.all(10),
+                    child: Image.asset(
+                      AppIconCatalog.assetFor(_iconKey) ??
+                          'assets/icons/tag.png',
+                      width: 22,
+                      height: 22,
+                      fit: BoxFit.contain,
+                      errorBuilder: (_, _, _) => Icon(
+                        AppIconCatalog.iconFor(_iconKey),
+                        color: selectedColor,
                       ),
                     ),
-                  );
-                },
+                  ),
+                ),
               ),
+            ],
             if (widget.mode == CategoryTagManagerMode.category) ...[
               const AppGap.sm(),
               TextField(
@@ -933,17 +977,55 @@ class _CategoryTagEditorSheetState extends State<_CategoryTagEditorSheet> {
                           ),
                           boxShadow: AppShadows.subtle(isLight),
                         ),
-                        child: Icon(
-                          entry.icon,
-                          size: 20,
-                          color: isSelected
-                              ? selectedColor
-                              : scheme.onSurfaceVariant,
+                        child: Padding(
+                          padding: const EdgeInsets.all(10),
+                          child: Image.asset(
+                            AppIconCatalog.assetFor(entry.key) ??
+                                'assets/icons/tag.png',
+                            fit: BoxFit.contain,
+                            errorBuilder: (_, _, _) => Icon(
+                              entry.icon,
+                              size: 20,
+                              color: isSelected
+                                  ? selectedColor
+                                  : scheme.onSurfaceVariant,
+                            ),
+                          ),
                         ),
                       ),
                     );
                   },
                 ),
+              ),
+            ],
+            if (widget.mode == CategoryTagManagerMode.wallet &&
+                widget.autoSyncViewModel != null) ...[
+              if (isNew) ...[
+                const AppGap.md(),
+                const Divider(),
+                const AppGap.xs(),
+              ] else
+                const AppGap.xs(),
+              Text(
+                'Kết nối đọc thư Gmail cho ví này',
+                style: textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const AppGap.xs(),
+              WalletGmailSyncPanel(
+                walletName: _nameController.text.trim().isEmpty
+                    ? widget.initialName
+                    : _nameController.text.trim(),
+                viewModel: widget.autoSyncViewModel!,
+              ),
+            ],
+            if (widget.mode == CategoryTagManagerMode.wallet &&
+                _nameError != null) ...[
+              const AppGap.sm(),
+              Text(
+                _nameError!,
+                style: textTheme.bodySmall?.copyWith(color: scheme.error),
               ),
             ],
             const AppGap.md(),
@@ -960,6 +1042,7 @@ class _CategoryTagEditorSheetState extends State<_CategoryTagEditorSheet> {
             ),
           ),
         ],
+      ),
       ),
     );
   }

@@ -21,6 +21,26 @@ abstract final class CurrencyFormatter {
   static String formatVnd(int amount) =>
       '${formatThousands(amount, separator: '.')} ₫';
 
+  static String formatCompactVnd(int amount) {
+    final abs = amount.abs();
+    final sign = amount < 0 ? '-' : '';
+    if (abs >= 1000000) {
+      final m = abs / 1000000;
+      final text = (abs % 1000000 == 0)
+          ? m.toStringAsFixed(0)
+          : m.toStringAsFixed(1).replaceAll(RegExp(r'\.0$'), '');
+      return '$sign${text}tr';
+    }
+    if (abs >= 1000) {
+      final k = abs / 1000;
+      final text = (abs % 1000 == 0)
+          ? k.toStringAsFixed(0)
+          : k.toStringAsFixed(1).replaceAll(RegExp(r'\.0$'), '');
+      return '$sign${text}k';
+    }
+    return '$sign$abs₫';
+  }
+
   static int? parseVnd(String input) {
     final digits = input.replaceAll(RegExp(r'[^0-9]'), '');
     if (digits.isEmpty) return null;

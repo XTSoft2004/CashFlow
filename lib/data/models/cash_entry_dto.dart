@@ -17,6 +17,7 @@ class CashEntryDto {
     this.walletName = 'Tiền mặt',
     this.tags = const [],
     this.source = 'manual',
+    this.isPending = false,
   });
 
   factory CashEntryDto.fromJson(Map<String, Object?> json) {
@@ -36,6 +37,7 @@ class CashEntryDto {
       walletName: (json['wallet_name'] as String?) ?? 'Tiền mặt',
       tags: (json['tags'] as List<Object?>?)?.cast<String>() ?? const [],
       source: (json['source'] as String?) ?? 'manual',
+      isPending: (json['is_pending'] as bool?) ?? false,
     );
   }
 
@@ -55,6 +57,7 @@ class CashEntryDto {
       walletName: entry.walletName,
       tags: entry.tags,
       source: entry.source.name,
+      isPending: entry.isPending,
     );
   }
 
@@ -72,6 +75,7 @@ class CashEntryDto {
   final String walletName;
   final List<String> tags;
   final String source;
+  final bool isPending;
 
   Map<String, Object?> toJson() {
     return {
@@ -89,6 +93,7 @@ class CashEntryDto {
       'wallet_name': walletName,
       'tags': tags,
       'source': source,
+      'is_pending': isPending,
     };
   }
 
@@ -111,6 +116,7 @@ class CashEntryDto {
         (s) => s.name == source,
         orElse: () => CashEntrySource.manual,
       ),
+      isPending: isPending,
     );
   }
 }

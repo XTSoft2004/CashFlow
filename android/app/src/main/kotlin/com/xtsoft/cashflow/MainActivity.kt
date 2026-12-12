@@ -1,0 +1,491 @@
+package com.xtsoft.cashflow
+
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.ClipData
+import android.content.ComponentName
+import android.content.ContentValues
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.os.Handler
+import android.os.Looper
+import android.provider.MediaStore
+import android.provider.Settings
+import androidx.core.app.ActivityCompat
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.EventChannel
+import io.flutter.plugin.common.MethodChannel
+import java.io.File
+
+class MainActivity : FlutterActivity() {
+    private val methodChannelName = "com.xtsoft.cashflow/notifications"
+    private val eventChannelName = "com.xtsoft.cashflow/notification_stream"
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var notificationChannel: MethodChannel? = null
+    private var pendingTappedEntryId: String? = null
+    private var pendingWidgetAction: String? = null
+    private var pendingPermissionResult: MethodChannel.Result? = null
+    private var pendingPermissionRequestCode: Int = 0
+
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        super.onCreate(savedInstanceState)
+        captureTappedEntryId(intent)
+        captureWidgetAction(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        captureTappedEntryId(intent)
+        captureWidgetAction(intent)
+    }
+
+    private fun captureTappedEntryId(intent: Intent?) {
+        val tappedId = intent?.getStringExtra("entryId")?.trim()?.takeIf { it.isNotEmpty() } ?: return
+        pendingTappedEntryId = tappedId
+        notificationChannel?.let { ch ->
+            mainHandler.post {
+                ch.invokeMethod("onTransactionNotificationTapped", tappedId)
+            }
+        }
+    }
+
+    private fun captureWidgetAction(intent: Intent?) {
+        val action = intent?.getStringExtra("widgetAction")?.trim()?.takeIf { it.isNotEmpty() } ?: return
+        pendingWidgetAction = action
+        notificationChannel?.let { ch ->
+            mainHandler.post {
+                ch.invokeMethod("onWidgetAction", action)
+            }
+        }
+    }
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+
+        val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, methodChannelName)
+        notificationChannel = channel
+        channel.setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "isPermissionGranted" -> result.success(isNotificationAccessGranted())
+                    "openNotificationSettings" -> {
+                        val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        startActivity(intent)
+                        result.success(true)
+                    }
+                    "pendingNotificationPage" -> {
+                        val afterTime = call.argument<Number>("afterTime")?.toLong()
+                        val afterId = call.argument<String>("afterId")
+                        val limit = call.argument<Int>("limit") ?: 64
+                        withNotificationQueue(result) {
+                            BankNotificationListenerService.pendingPage(applicationContext, afterTime, afterId, limit)
+                        }
+                    }
+                    "isNotificationListenerConnected" ->
+                        result.success(BankNotificationListenerService.listenerConnected)
+                    "notificationCaptureConfig" -> result.success(mapOf(
+                        "enabled" to BankNotificationListenerService.captureEnabled(applicationContext),
+                        "packages" to BankNotificationListenerService.linkedPackages(applicationContext),
+                    ))
+                    "setNotificationCaptureConfig" -> {
+                        BankNotificationListenerService.saveConfiguration(
+                            applicationContext,
+                            call.argument<Boolean>("enabled") ?: false,
+                            call.argument<String>("packages") ?: "{}",
+                            call.argument<List<String>>("knownPackages")?.toSet().orEmpty(),
+                        )
+                        result.success(null)
+                    }
+                    "acknowledgeNotifications" -> {
+                        val ids = call.argument<List<String>>("ids").orEmpty()
+                        withNotificationQueue(result) {
+                            BankNotificationListenerService.acknowledge(applicationContext, ids)
+                            null
+                        }
+                    }
+                    "launchVietQrPayment" -> {
+                        val deepLink = call.argument<String>("deepLink")
+                        val scheme = call.argument<String>("scheme")
+                        val pkg = call.argument<String>("packageName")
+                        val directTransferUrl = call.argument<String>("directTransferUrl")
+                        val qrPngBytes = call.argument<ByteArray>("qrPngBytes")
+                        val supportsImageShare = call.argument<Boolean>("supportsImageShare") ?: false
+                        result.success(
+                            launchExternalPayment(
+                                deepLink,
+                                scheme,
+                                pkg,
+                                directTransferUrl,
+                                qrPngBytes,
+                                supportsImageShare,
+                            ),
+                        )
+                    }
+                    "saveQrToGallery" -> {
+                        val qrPngBytes = call.argument<ByteArray>("qrPngBytes")
+                        result.success(saveQrPngToGallery(qrPngBytes))
+                    }
+                    "requestPostNotificationPermission" -> {
+                        requestPostNotificationPermissionIfNeeded(result)
+                    }
+                    "isPostNotificationGranted" -> {
+                        result.success(isPostNotificationGranted())
+                    }
+                    "isCameraPermissionGranted" -> {
+                        result.success(isCameraPermissionGranted())
+                    }
+                    "requestCameraPermission" -> {
+                        requestCameraPermissionIfNeeded(result)
+                    }
+                    "openAppSettings" -> {
+                        val intent = Intent(
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.fromParts("package", packageName, null),
+                        ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+                        startActivity(intent)
+                        result.success(true)
+                    }
+                    "showLocalNotification" -> {
+                        val title = call.argument<String>("title") ?: "CashFlow"
+                        val body = call.argument<String>("body") ?: ""
+                        val entryId = call.argument<String>("entryId")
+                        result.success(showTransactionNotification(title, body, entryId))
+                    }
+                    "consumeTappedTransactionId" -> {
+                        val id = pendingTappedEntryId
+                        pendingTappedEntryId = null
+                        result.success(id)
+                    }
+                    "consumeWidgetAction" -> {
+                        val action = pendingWidgetAction
+                        pendingWidgetAction = null
+                        result.success(action)
+                    }
+                    "updateHomeWidgets" -> {
+                        @Suppress("UNCHECKED_CAST")
+                        val payload = call.arguments as? Map<String, Any?> ?: emptyMap()
+                        CashFlowWidgetUpdater.saveAndRefresh(applicationContext, payload)
+                        result.success(true)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+
+        EventChannel(flutterEngine.dartExecutor.binaryMessenger, eventChannelName)
+            .setStreamHandler(object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                    BankNotificationListenerService.onNotificationReceived = { payload ->
+                        mainHandler.post {
+                            events?.success(payload)
+                        }
+                    }
+                }
+
+                override fun onCancel(arguments: Any?) {
+                    BankNotificationListenerService.onNotificationReceived = null
+                }
+            })
+    }
+
+    private fun <T> withNotificationQueue(result: MethodChannel.Result, operation: () -> T) {
+        BankNotificationListenerService.onQueueThread(operation) { outcome ->
+            mainHandler.post {
+                outcome.fold(
+                    onSuccess = { result.success(it) },
+                    onFailure = { result.error("QUEUE_IO", "Notification queue unavailable", null) },
+                )
+            }
+        }
+    }
+
+    private fun launchExternalPayment(
+        deepLink: String?,
+        scheme: String?,
+        pkg: String?,
+        directTransferUrl: String?,
+        qrPngBytes: ByteArray?,
+        supportsImageShare: Boolean,
+    ): Boolean {
+        if (supportsImageShare && qrPngBytes != null && qrPngBytes.isNotEmpty() && !pkg.isNullOrBlank()) {
+            try {
+                val mediaUri = insertQrIntoMediaStore(qrPngBytes)
+                val shareUri = mediaUri ?: run {
+                    val shareDir = File(cacheDir, "share").apply { mkdirs() }
+                    val qrFile = File(shareDir, "vietqr_pay.png")
+                    qrFile.writeBytes(qrPngBytes)
+                    FileProvider.getUriForFile(
+                        this,
+                        "$packageName.fileprovider",
+                        qrFile,
+                    )
+                }
+                val mimeType = if (mediaUri != null) "image/jpeg" else "image/png"
+                grantUriPermission(pkg, shareUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = mimeType
+                    putExtra(Intent.EXTRA_STREAM, shareUri)
+                    clipData = ClipData.newRawUri("vietqr", shareUri)
+                    setPackage(pkg)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                startActivity(shareIntent)
+                return true
+            } catch (_: Exception) {
+            }
+        }
+        if (!directTransferUrl.isNullOrBlank() && !pkg.isNullOrBlank()) {
+            try {
+                val direct = Intent(Intent.ACTION_VIEW, Uri.parse(directTransferUrl)).apply {
+                    setPackage(pkg)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                startActivity(direct)
+                return true
+            } catch (_: Exception) {
+            }
+        }
+        if (!scheme.isNullOrBlank() && !pkg.isNullOrBlank()) {
+            try {
+                val byScheme = Intent(Intent.ACTION_VIEW, Uri.parse(scheme)).apply {
+                    setPackage(pkg)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                startActivity(byScheme)
+                return true
+            } catch (_: Exception) {
+            }
+        }
+        if (!pkg.isNullOrBlank()) {
+            try {
+                val launchIntent = packageManager.getLaunchIntentForPackage(pkg)?.apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                if (launchIntent != null) {
+                    startActivity(launchIntent)
+                    return true
+                }
+            } catch (_: Exception) {
+            }
+        }
+        if (!deepLink.isNullOrBlank()) {
+            val browserPkg = packageManager.resolveActivity(
+                Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com")),
+                0,
+            )?.activityInfo?.packageName
+            if (!browserPkg.isNullOrBlank()) {
+                try {
+                    val viaBrowser = Intent(Intent.ACTION_VIEW, Uri.parse(deepLink)).apply {
+                        setPackage(browserPkg)
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    startActivity(viaBrowser)
+                    return true
+                } catch (_: Exception) {
+                }
+            }
+            try {
+                val universal = Intent(Intent.ACTION_VIEW, Uri.parse(deepLink)).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                startActivity(universal)
+                return true
+            } catch (_: Exception) {
+            }
+        }
+        return false
+    }
+
+    private fun insertQrIntoMediaStore(qrPngBytes: ByteArray): Uri? {
+        return try {
+            val bitmap = BitmapFactory.decodeByteArray(qrPngBytes, 0, qrPngBytes.size) ?: return null
+            val filename = "vietqr_${System.currentTimeMillis()}.jpg"
+            val values = ContentValues().apply {
+                put(MediaStore.Images.Media.DISPLAY_NAME, filename)
+                put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/CashFlow")
+                    put(MediaStore.Images.Media.IS_PENDING, 1)
+                }
+            }
+            val resolver = contentResolver
+            val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                ?: return null
+            resolver.openOutputStream(uri)?.use { out ->
+                bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 100, out)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                values.clear()
+                values.put(MediaStore.Images.Media.IS_PENDING, 0)
+                resolver.update(uri, values, null, null)
+            }
+            uri
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun saveQrPngToGallery(qrPngBytes: ByteArray?): Boolean {
+        if (qrPngBytes == null || qrPngBytes.isEmpty()) return false
+        return try {
+            val filename = "CashFlow_VietQR_${System.currentTimeMillis()}.png"
+            val values = ContentValues().apply {
+                put(MediaStore.Images.Media.DISPLAY_NAME, filename)
+                put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/CashFlow")
+                }
+            }
+            val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                ?: return false
+            contentResolver.openOutputStream(uri)?.use { out ->
+                out.write(qrPngBytes)
+            } ?: return false
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun isPostNotificationGranted(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            return NotificationManagerCompat.from(this).areNotificationsEnabled()
+        }
+        return ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.POST_NOTIFICATIONS,
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun isCameraPermissionGranted(): Boolean {
+        return ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.CAMERA,
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun requestCameraPermissionIfNeeded(result: MethodChannel.Result) {
+        if (isCameraPermissionGranted()) {
+            result.success(true)
+            return
+        }
+        pendingPermissionResult?.success(false)
+        pendingPermissionResult = result
+        pendingPermissionRequestCode = 1010
+        ActivityCompat.requestPermissions(
+            this,
+            arrayOf(Manifest.permission.CAMERA),
+            1010,
+        )
+    }
+
+    private fun requestPostNotificationPermissionIfNeeded(result: MethodChannel.Result) {
+        val granted = isPostNotificationGranted()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || granted) {
+            result.success(granted)
+            return
+        }
+        pendingPermissionResult?.success(false)
+        pendingPermissionResult = result
+        pendingPermissionRequestCode = 1009
+        ActivityCompat.requestPermissions(
+            this,
+            arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+            1009,
+        )
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == pendingPermissionRequestCode && pendingPermissionResult != null) {
+            val granted =
+                grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
+            pendingPermissionResult?.success(granted)
+            pendingPermissionResult = null
+            pendingPermissionRequestCode = 0
+        }
+    }
+
+    private fun showTransactionNotification(
+        title: String,
+        body: String,
+        entryId: String?,
+    ): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) return false
+        }
+
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val channelId = "cashflow_transactions"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                channelId,
+                "Biến động thu chi CashFlow",
+                NotificationManager.IMPORTANCE_HIGH,
+            ).apply {
+                description = "Thông báo khi CashFlow phát hiện giao dịch mới từ ngân hàng hoặc Gmail"
+            }
+            manager.createNotificationChannel(channel)
+        }
+
+        val launchIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            if (!entryId.isNullOrBlank()) {
+                putExtra("entryId", entryId)
+            }
+        }
+        val pendingFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        } else {
+            PendingIntent.FLAG_UPDATE_CURRENT
+        }
+        val requestCode = entryId?.hashCode() ?: 0
+        val pendingIntent = PendingIntent.getActivity(this, requestCode, launchIntent, pendingFlags)
+        val largeIcon = BitmapFactory.decodeResource(resources, R.mipmap.ic_launcher)
+
+        val notification = NotificationCompat.Builder(this, channelId)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setLargeIcon(largeIcon)
+            .setColor(0xFF0E8F63.toInt())
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setContentIntent(pendingIntent)
+            .build()
+
+        val id = (System.currentTimeMillis() and 0x7FFFFFFF).toInt()
+        manager.notify(id, notification)
+        return true
+    }
+
+    private fun isNotificationAccessGranted(): Boolean {
+        val flat = Settings.Secure.getString(
+            contentResolver,
+            "enabled_notification_listeners",
+        ) ?: return false
+        val listener = ComponentName(this, BankNotificationListenerService::class.java)
+        return flat.split(":").any { ComponentName.unflattenFromString(it) == listener }
+    }
+}

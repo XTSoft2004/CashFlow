@@ -1,16 +1,19 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:cash_flow/core/theme/app_colors.dart';
 import 'package:cash_flow/core/theme/app_tokens.dart';
 import 'package:cash_flow/core/utils/currency_formatter.dart';
+import 'package:cash_flow/data/repositories/in_memory_category_tag_repository.dart';
 import 'package:cash_flow/domain/models/budget_limit.dart';
 import 'package:cash_flow/domain/models/transaction_filter.dart';
 import 'package:cash_flow/domain/repositories/category_tag_repository.dart';
-import 'package:cash_flow/data/repositories/in_memory_category_tag_repository.dart';
 import 'package:cash_flow/ui/components/atoms/app_badge.dart';
 import 'package:cash_flow/ui/components/atoms/app_gap.dart';
+import 'package:cash_flow/ui/components/atoms/app_progress_bar.dart';
+import 'package:cash_flow/ui/components/atoms/category_avatar.dart';
 import 'package:cash_flow/ui/components/atoms/wallet_avatar.dart';
 import 'package:cash_flow/ui/components/molecules/app_card.dart';
-import 'package:cash_flow/ui/components/molecules/metric_tile.dart';
+import 'package:cash_flow/ui/components/molecules/app_dialog.dart';
 import 'package:cash_flow/ui/components/organisms/cashflow_header.dart';
 import 'package:cash_flow/ui/components/organisms/section_header.dart';
 import 'package:cash_flow/ui/features/analytics/view_models/analytics_view_model.dart';
@@ -32,6 +35,7 @@ class AnalyticsScreen extends StatefulWidget {
 
 class _AnalyticsScreenState extends State<AnalyticsScreen> {
   static final Listenable _noopListenable = ChangeNotifier();
+
   @override
   void initState() {
     super.initState();
@@ -57,8 +61,11 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
 
     showDialog<void>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(existing != null ? 'Sửa hạn mức chi tiêu' : 'Đặt hạn mức chi tiêu'),
+      builder: (dialogContext) => AppDialog(
+        title: existing != null
+            ? 'Sửa hạn mức chi tiêu'
+            : 'Đặt hạn mức chi tiêu',
+        icon: LucideIcons.gauge,
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -86,17 +93,18 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
               inputFormatters: const [VndThousandsInputFormatter()],
               decoration: const InputDecoration(
                 labelText: 'Hạn mức (VNĐ)',
-                border: OutlineInputBorder(),
               ),
             ),
           ],
         ),
         actions: [
-          TextButton(
+          AppDialogAction(
+            label: 'Hủy',
             onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('Hủy'),
           ),
-          FilledButton(
+          AppDialogAction(
+            label: 'Lưu',
+            isPrimary: true,
             onPressed: () {
               final val = CurrencyFormatter.parseVnd(amountController.text);
               if (val != null && val > 0) {
@@ -111,7 +119,6 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
               }
               Navigator.of(dialogContext).pop();
             },
-            child: const Text('Lưu'),
           ),
         ],
       ),
@@ -120,13 +127,18 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final borderColor = AppColors.borderFor(context);
+    final softBg = AppColors.softSurfaceFor(context);
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+
     return Scaffold(
       appBar: CashFlowHeader(
-        title: 'Thống kê & Hạn mức',
-        subtitle: 'Phân tích chi tiêu theo danh mục',
+        title: 'Thống kê',
+        subtitle: 'Chi tiêu theo danh mục & hạn mức',
         actions: [
           CashFlowHeaderAction(
-            icon: Icons.add_alert_outlined,
+            icon: LucideIcons.plus,
             tooltip: 'Thêm hạn mức',
             onPressed: _openAddBudgetDialog,
           ),
@@ -141,192 +153,151 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
           final totalExpense = state.totalExpense;
           final netBalance = state.netBalance;
           final savingsPct = (state.savingsRate * 100).round();
-
           final isLight = Theme.of(context).brightness == Brightness.light;
-          final scheme = Theme.of(context).colorScheme;
-          final softBg = isLight
-              ? AppColors.lightSoftSurface
-              : AppColors.darkSoftSurface;
-          final borderColor = isLight
-              ? AppColors.lightCardBorder
-              : AppColors.darkCardBorder;
 
-          final filterBar = Padding(
+          final filterBar = Container(
             padding: const EdgeInsets.fromLTRB(
               AppSpacing.md,
-              AppSpacing.xs,
+              AppSpacing.sm,
               AppSpacing.md,
-              AppSpacing.xs,
+              AppSpacing.sm,
             ),
-            child: AppCard(
-              padding: const EdgeInsets.all(AppSpacing.xs + 2),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(3),
-                    decoration: BoxDecoration(
-                      color: softBg,
-                      borderRadius: BorderRadius.circular(AppRadius.md),
-                      border: Border.all(color: borderColor),
-                    ),
-                    child: SingleChildScrollView(
+            decoration: BoxDecoration(
+              border: Border(bottom: BorderSide(color: borderColor)),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: DateFilterPreset.values.map((preset) {
+                      final label = preset.label;
+                      final selected = state.filter.datePreset == preset;
+                      return Padding(
+                        padding: const EdgeInsets.only(right: AppSpacing.xs),
+                        child: InkWell(
+                          onTap: () => widget.viewModel.updateFilter(
+                            state.filter.copyWith(datePreset: preset),
+                          ),
+                          borderRadius: AppRadius.chip,
+                          child: AnimatedContainer(
+                            duration: AppDurations.fast,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.sm,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: selected
+                                  ? scheme.primary
+                                  : Colors.transparent,
+                              borderRadius: AppRadius.chip,
+                              border: Border.all(
+                                color: selected ? scheme.primary : borderColor,
+                              ),
+                            ),
+                            child: Text(
+                              label,
+                              style: textTheme.labelMedium?.copyWith(
+                                color: selected
+                                    ? scheme.onPrimary
+                                    : scheme.onSurfaceVariant,
+                                fontWeight: selected
+                                    ? FontWeight.w600
+                                    : FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                ),
+                const AppGap.xs(),
+                AnimatedBuilder(
+                  animation: widget.categoryTagRepository ?? _noopListenable,
+                  builder: (context, _) {
+                    final existingWallets =
+                        widget.categoryTagRepository?.currentWallets ??
+                        InMemoryCategoryTagRepository.defaultWallets;
+                    final walletOptions = [
+                      null,
+                      ...existingWallets.map((w) => w.name),
+                    ];
+                    return SingleChildScrollView(
                       scrollDirection: Axis.horizontal,
                       child: Row(
-                        children: DateFilterPreset.values.map((preset) {
-                          final label = switch (preset) {
-                            DateFilterPreset.all => 'Tất cả',
-                            DateFilterPreset.today => 'Hôm nay',
-                            DateFilterPreset.thisWeek => 'Tuần này',
-                            DateFilterPreset.thisMonth => 'Tháng này',
-                            DateFilterPreset.thisYear => 'Năm nay',
-                          };
-                          final selected = state.filter.datePreset == preset;
+                        children: walletOptions.map((wallet) {
+                          final selected = state.filter.walletName == wallet;
                           return Padding(
-                            padding: const EdgeInsets.only(right: 4),
+                            padding: const EdgeInsets.only(right: 6),
                             child: InkWell(
                               onTap: () => widget.viewModel.updateFilter(
-                                state.filter.copyWith(datePreset: preset),
+                                wallet == null
+                                    ? state.filter.copyWith(clearWallet: true)
+                                    : state.filter.copyWith(walletName: wallet),
                               ),
-                              borderRadius: BorderRadius.circular(AppRadius.sm),
+                              borderRadius: AppRadius.chip,
                               child: AnimatedContainer(
                                 duration: AppDurations.fast,
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: AppSpacing.sm,
-                                  vertical: 6,
+                                  vertical: 5,
                                 ),
                                 decoration: BoxDecoration(
                                   color: selected
-                                      ? (isLight
-                                            ? AppColors.lightCard
-                                            : AppColors.darkCard)
-                                      : Colors.transparent,
-                                  borderRadius: BorderRadius.circular(
-                                    AppRadius.sm,
-                                  ),
+                                      ? scheme.primary.withValues(
+                                          alpha: isLight ? 0.10 : 0.20,
+                                        )
+                                      : softBg,
+                                  borderRadius: AppRadius.chip,
                                   border: Border.all(
-                                    color: selected
-                                        ? scheme.primary.withValues(alpha: 0.4)
-                                        : Colors.transparent,
+                                    color:
+                                        selected ? scheme.primary : borderColor,
                                   ),
-                                  boxShadow: selected
-                                      ? AppShadows.subtle(isLight)
-                                      : null,
                                 ),
-                                child: Text(
-                                  label,
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .labelMedium
-                                      ?.copyWith(
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (wallet != null) ...[
+                                      WalletAvatar(
+                                        walletName: wallet,
+                                        size: 16,
+                                      ),
+                                      const SizedBox(width: 5),
+                                    ] else ...[
+                                      Icon(
+                                        LucideIcons.wallet,
+                                        size: 13,
                                         color: selected
                                             ? scheme.primary
                                             : scheme.onSurfaceVariant,
-                                        fontWeight: selected
-                                            ? FontWeight.w700
-                                            : FontWeight.w600,
                                       ),
+                                      const SizedBox(width: 5),
+                                    ],
+                                    Text(
+                                      wallet ?? 'Tất cả ví',
+                                      style: textTheme.labelSmall?.copyWith(
+                                        color: selected
+                                            ? scheme.primary
+                                            : scheme.onSurface,
+                                        fontWeight: selected
+                                            ? FontWeight.w600
+                                            : FontWeight.w500,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ),
                           );
                         }).toList(),
                       ),
-                    ),
-                  ),
-                  const AppGap.xs(),
-                  AnimatedBuilder(
-                    animation: widget.categoryTagRepository ?? _noopListenable,
-                    builder: (context, _) {
-                      final existingWallets =
-                          widget.categoryTagRepository?.currentWallets ??
-                          InMemoryCategoryTagRepository.defaultWallets;
-                      final walletOptions = [
-                        null,
-                        ...existingWallets.map((w) => w.name),
-                      ];
-                      return SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          children: walletOptions.map((wallet) {
-                            final selected = state.filter.walletName == wallet;
-                            return Padding(
-                              padding: const EdgeInsets.only(right: 6),
-                              child: InkWell(
-                                onTap: () => widget.viewModel.updateFilter(
-                                  wallet == null
-                                      ? state.filter.copyWith(clearWallet: true)
-                                      : state.filter.copyWith(
-                                          walletName: wallet,
-                                        ),
-                                ),
-                                borderRadius: AppRadius.chip,
-                                child: AnimatedContainer(
-                                  duration: AppDurations.fast,
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: AppSpacing.sm,
-                                    vertical: 5,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: selected
-                                        ? scheme.primary.withValues(
-                                            alpha: isLight ? 0.12 : 0.22,
-                                          )
-                                        : softBg,
-                                    borderRadius: AppRadius.chip,
-                                    border: Border.all(
-                                      color: selected
-                                          ? scheme.primary
-                                          : borderColor,
-                                      width: selected ? 1.4 : 1,
-                                    ),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      if (wallet != null) ...[
-                                        WalletAvatar(
-                                          walletName: wallet,
-                                          size: 16,
-                                        ),
-                                        const SizedBox(width: 5),
-                                      ] else ...[
-                                        Icon(
-                                          Icons.account_balance_wallet_outlined,
-                                          size: 14,
-                                          color: selected
-                                              ? scheme.primary
-                                              : scheme.onSurfaceVariant,
-                                        ),
-                                        const SizedBox(width: 5),
-                                      ],
-                                      Text(
-                                        wallet ?? 'Tất cả ví',
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .labelSmall
-                                            ?.copyWith(
-                                              color: selected
-                                                  ? scheme.primary
-                                                  : scheme.onSurface,
-                                              fontWeight: selected
-                                                  ? FontWeight.w700
-                                                  : FontWeight.w600,
-                                            ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            );
-                          }).toList(),
-                        ),
-                      );
-                    },
-                  ),
-                ],
-              ),
+                    );
+                  },
+                ),
+              ],
             ),
           );
 
@@ -336,192 +307,175 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(
                 AppSpacing.md,
-                AppSpacing.xs,
                 AppSpacing.md,
                 AppSpacing.md,
+                88,
               ),
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: AppCard(
-                      padding: const EdgeInsets.all(AppSpacing.sm),
-                      child: MetricTile(
-                        label: 'Tổng thu',
-                        value: CurrencyFormatter.formatVnd(state.totalIncome),
-                        valueColor: AppColors.incomeFor(context),
-                        icon: Icons.south_west_rounded,
-                      ),
-                    ),
-                  ),
-                  const AppGap.xs(),
-                  Expanded(
-                    child: AppCard(
-                      padding: const EdgeInsets.all(AppSpacing.sm),
-                      child: MetricTile(
-                        label: 'Tổng chi',
-                        value: CurrencyFormatter.formatVnd(totalExpense),
-                        valueColor: AppColors.expenseFor(context),
-                        icon: Icons.north_east_rounded,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const AppGap.xs(),
-              AppCard(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.sm,
-                  vertical: AppSpacing.xs + 2,
-                ),
-                child: IntrinsicHeight(
+              children: [
+                // Flat hairline-divided flow summary (no stacked boxes)
+                IntrinsicHeight(
                   child: Row(
                     children: [
                       Expanded(
-                        child: _AnalyticsMiniStat(
-                          label: 'Chênh lệch',
-                          value:
-                              '${netBalance >= 0 ? '+' : ''}${CurrencyFormatter.formatVnd(netBalance)}',
-                          valueColor: netBalance >= 0
-                              ? AppColors.incomeFor(context)
-                              : AppColors.expenseFor(context),
+                        child: _LedgerMetricColumn(
+                          label: 'Tổng thu',
+                          value: CurrencyFormatter.formatVnd(state.totalIncome),
+                          color: AppColors.incomeFor(context),
                         ),
                       ),
-                      VerticalDivider(width: 1, color: borderColor),
+                      VerticalDivider(width: AppSpacing.lg, color: borderColor),
                       Expanded(
-                        child: _AnalyticsMiniStat(
-                          label: 'Tiết kiệm',
-                          value: state.totalIncome > 0 ? '$savingsPct%' : '—',
-                          valueColor: savingsPct >= 20
-                              ? AppColors.incomeFor(context)
-                              : scheme.onSurface,
-                        ),
-                      ),
-                      VerticalDivider(width: 1, color: borderColor),
-                      Expanded(
-                        child: _AnalyticsMiniStat(
-                          label: 'Giao dịch',
-                          value: '${state.filteredCount} GD',
-                          valueColor: scheme.onSurface,
+                        child: _LedgerMetricColumn(
+                          label: 'Tổng chi',
+                          value: CurrencyFormatter.formatVnd(totalExpense),
+                          color: AppColors.expenseFor(context),
                         ),
                       ),
                     ],
                   ),
                 ),
-              ),
-              const AppGap.md(),
-              const SectionHeader(title: 'Tỷ trọng chi tiêu theo danh mục'),
-              const AppGap.xs(),
-              if (breakdown.isEmpty)
-                const AppCard(child: Text('Chưa có dữ liệu chi tiêu.'))
-              else
-                AppCard(
-                  child: Column(
-                    children: [
-                      CategoryDonutChart(
-                        breakdown: breakdown,
-                        totalExpense: totalExpense,
-                      ),
-                      const AppGap.md(),
-                      ...breakdown.entries.map((entry) {
-                        final ratio = totalExpense > 0
-                            ? entry.value / totalExpense
-                            : 0.0;
-                        final pctText = (ratio * 100).toStringAsFixed(1);
-                        final txCount = countsByCategory[entry.key] ?? 0;
-                        final catColor = AppColors.categoryColor(entry.key);
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Container(
-                                    width: 26,
-                                    height: 26,
-                                    decoration: BoxDecoration(
-                                      color: catColor.withValues(alpha: 0.14),
-                                      borderRadius: BorderRadius.circular(
-                                        AppRadius.sm - 2,
+                const AppGap.sm(),
+                Container(
+                  padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+                  decoration: BoxDecoration(
+                    border: Border(
+                      top: BorderSide(color: borderColor),
+                      bottom: BorderSide(color: borderColor),
+                    ),
+                  ),
+                  child: IntrinsicHeight(
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: _AnalyticsMiniStat(
+                            label: 'Chênh lệch',
+                            value:
+                                '${netBalance >= 0 ? '+' : ''}${CurrencyFormatter.formatVnd(netBalance)}',
+                            valueColor: netBalance >= 0
+                                ? AppColors.incomeFor(context)
+                                : AppColors.expenseFor(context),
+                          ),
+                        ),
+                        VerticalDivider(width: 1, color: borderColor),
+                        Expanded(
+                          child: _AnalyticsMiniStat(
+                            label: 'Tiết kiệm',
+                            value: state.totalIncome > 0 ? '$savingsPct%' : '—',
+                            valueColor: savingsPct >= 20
+                                ? AppColors.incomeFor(context)
+                                : scheme.onSurface,
+                          ),
+                        ),
+                        VerticalDivider(width: 1, color: borderColor),
+                        Expanded(
+                          child: _AnalyticsMiniStat(
+                            label: 'Giao dịch',
+                            value: '${state.filteredCount} khoản',
+                            valueColor: scheme.onSurface,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const AppGap.lg(),
+                const SectionHeader(title: 'Chi tiêu theo danh mục'),
+                const AppGap.sm(),
+                if (breakdown.isEmpty)
+                  const AppCard(child: Text('Chưa có dữ liệu chi tiêu.'))
+                else
+                  AppCard(
+                    child: Column(
+                      children: [
+                        CategoryDonutChart(
+                          breakdown: breakdown,
+                          totalExpense: totalExpense,
+                        ),
+                        const AppGap.md(),
+                        ...breakdown.entries.map((entry) {
+                          final ratio = totalExpense > 0
+                              ? entry.value / totalExpense
+                              : 0.0;
+                          final pctText = (ratio * 100).toStringAsFixed(1);
+                          final txCount = countsByCategory[entry.key] ?? 0;
+                          final catColor = AppColors.categoryColor(entry.key);
+                          return Padding(
+                            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    CategoryAvatar(
+                                      category: entry.key,
+                                      size: 26,
+                                    ),
+                                    const AppGap.xs(),
+                                    Expanded(
+                                      child: Text(
+                                        '${AppColors.categoryLabel(entry.key)} · $txCount khoản',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: textTheme.titleSmall?.copyWith(
+                                          fontSize: 13,
+                                        ),
                                       ),
                                     ),
-                                    child: Icon(
-                                      AppColors.categoryIcon(entry.key),
-                                      size: 14,
-                                      color: catColor,
+                                    const AppGap.xs(),
+                                    Flexible(
+                                      child: Text(
+                                        '${CurrencyFormatter.formatVnd(entry.value)} ($pctText%)',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        textAlign: TextAlign.end,
+                                        style: textTheme.labelMedium?.copyWith(
+                                          fontWeight: FontWeight.w600,
+                                          fontFeatures: const [
+                                            FontFeature.tabularFigures(),
+                                          ],
+                                        ),
+                                      ),
                                     ),
-                                  ),
-                                  const AppGap.xs(),
-                                  Expanded(
-                                    child: Text(
-                                      '${AppColors.categoryLabel(entry.key)} · $txCount GD',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .titleSmall
-                                          ?.copyWith(fontSize: 13),
-                                    ),
-                                  ),
-                                  const AppGap.xs(),
-                                  Flexible(
-                                    child: Text(
-                                      '${CurrencyFormatter.formatVnd(entry.value)} ($pctText%)',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      textAlign: TextAlign.end,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .labelMedium
-                                          ?.copyWith(
-                                            fontWeight: FontWeight.w700,
-                                            fontFeatures: const [
-                                              FontFeature.tabularFigures(),
-                                            ],
-                                          ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const AppGap.xxs(),
-                              LinearProgressIndicator(
-                                value: ratio.clamp(0.0, 1.0),
-                                color: catColor,
-                                backgroundColor: catColor.withValues(alpha: 0.14),
-                                borderRadius: AppRadius.chip,
-                                minHeight: 8,
-                              ),
-                            ],
-                          ),
-                        );
-                      }),
-                    ],
+                                  ],
+                                ),
+                                const SizedBox(height: 6),
+                                AppProgressBar(
+                                  value: ratio,
+                                  color: catColor,
+                                  backgroundColor:
+                                      catColor.withValues(alpha: 0.12),
+                                  height: 5,
+                                ),
+                              ],
+                            ),
+                          );
+                        }),
+                      ],
+                    ),
+                  ),
+                const AppGap.lg(),
+                SectionHeader(
+                  title: 'Hạn mức tháng này',
+                  trailing: TextButton.icon(
+                    onPressed: () => _openAddBudgetDialog(),
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    icon: const Icon(LucideIcons.plus, size: 15),
+                    label: const Text('Đặt hạn mức'),
                   ),
                 ),
-              const AppGap.md(),
-              SectionHeader(
-                title: 'Hạn mức tháng này',
-                trailing: TextButton.icon(
-                  onPressed: () => _openAddBudgetDialog(),
-                  style: TextButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                  ),
-                  icon: const Icon(Icons.add_rounded, size: 16),
-                  label: const Text('Đặt hạn mức'),
-                ),
-              ),
-              const AppGap.xs(),
-              ...state.budgetProgress.map(
-                (item) => Padding(
-                  padding: const EdgeInsets.only(bottom: AppSpacing.xs),
-                  child: _BudgetProgressCard(
-                    item: item,
-                    onTap: () => _openAddBudgetDialog(existing: item.budget),
+                const AppGap.xs(),
+                ...state.budgetProgress.map(
+                  (item) => Padding(
+                    padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+                    child: _BudgetProgressCard(
+                      item: item,
+                      onTap: () => _openAddBudgetDialog(existing: item.budget),
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
             ),
           );
 
@@ -533,6 +487,48 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
           );
         },
       ),
+    );
+  }
+}
+
+class _LedgerMetricColumn extends StatelessWidget {
+  const _LedgerMetricColumn({
+    required this.label,
+    required this.value,
+    required this.color,
+  });
+
+  final String label;
+  final String value;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: textTheme.labelSmall?.copyWith(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 2),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            value,
+            maxLines: 1,
+            style: textTheme.titleLarge?.copyWith(
+              color: color,
+              fontWeight: FontWeight.w700,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -560,8 +556,8 @@ class _AnalyticsMiniStat extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: Theme.of(context).textTheme.labelSmall?.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
           ),
           const SizedBox(height: 2),
           FittedBox(
@@ -570,10 +566,10 @@ class _AnalyticsMiniStat extends StatelessWidget {
               value,
               maxLines: 1,
               style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                color: valueColor,
-                fontWeight: FontWeight.w800,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
+                    color: valueColor,
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
             ),
           ),
         ],
@@ -599,16 +595,9 @@ class _BudgetProgressCard extends StatelessWidget {
     };
     final statusLabel = switch (item.status) {
       BudgetStatus.safe => '$pct% · An toàn',
-      BudgetStatus.warning => '$pct% · Sắp chạm ngưỡng',
+      BudgetStatus.warning => '$pct% · Gần chạm ngưỡng',
       BudgetStatus.exceeded => '$pct% · Vượt hạn mức',
     };
-
-    final catColor = item.budget.category != null
-        ? AppColors.categoryColor(item.budget.category!)
-        : AppColors.seed;
-    final catIcon = item.budget.category != null
-        ? AppColors.categoryIcon(item.budget.category!)
-        : Icons.account_balance_wallet_rounded;
 
     return AppCard(
       onTap: onTap,
@@ -617,15 +606,13 @@ class _BudgetProgressCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              Container(
-                width: 34,
-                height: 34,
-                decoration: BoxDecoration(
-                  color: catColor.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(AppRadius.sm),
-                ),
-                child: Icon(catIcon, color: catColor, size: 18),
-              ),
+              if (item.budget.category != null)
+                CategoryAvatar(
+                  category: item.budget.category!,
+                  size: 28,
+                )
+              else
+                const Icon(LucideIcons.wallet, color: AppColors.seed, size: 17),
               const AppGap.xs(),
               Expanded(
                 child: Text(
@@ -642,12 +629,11 @@ class _BudgetProgressCard extends StatelessWidget {
             ],
           ),
           const AppGap.xs(),
-          LinearProgressIndicator(
-            value: item.ratio.clamp(0.0, 1.0),
+          AppProgressBar(
+            value: item.ratio,
             color: statusColor,
-            backgroundColor: statusColor.withValues(alpha: 0.15),
-            borderRadius: AppRadius.chip,
-            minHeight: 8,
+            backgroundColor: statusColor.withValues(alpha: 0.14),
+            height: 6,
           ),
           const AppGap.xs(),
           Row(
@@ -658,7 +644,9 @@ class _BudgetProgressCard extends StatelessWidget {
                   'Đã chi: ${CurrencyFormatter.formatVnd(item.spentAmount)}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.bodySmall,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
                 ),
               ),
               const AppGap.xs(),
@@ -670,21 +658,23 @@ class _BudgetProgressCard extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: remaining >= 0
-                        ? AppColors.incomeFor(context)
-                        : AppColors.expenseFor(context),
-                    fontWeight: FontWeight.w700,
-                  ),
+                        color: remaining >= 0
+                            ? AppColors.incomeFor(context)
+                            : AppColors.expenseFor(context),
+                        fontWeight: FontWeight.w600,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 2),
           Text(
-            'Hạn mức: ${CurrencyFormatter.formatVnd(item.budget.limitAmount)} · Chạm để sửa',
+            'Hạn mức: ${CurrencyFormatter.formatVnd(item.budget.limitAmount)} · Bấm để chỉnh sửa',
             style: Theme.of(context).textTheme.labelSmall?.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
           ),
         ],
       ),

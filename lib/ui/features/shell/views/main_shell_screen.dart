@@ -1,12 +1,23 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:cash_flow/app/di/app_dependencies.dart';
+import 'package:cash_flow/core/theme/app_colors.dart';
+import 'package:cash_flow/core/theme/app_tokens.dart';
+import 'package:cash_flow/domain/models/cash_entry.dart';
+import 'package:cash_flow/ui/components/organisms/cashflow_sheet_header.dart';
 import 'package:cash_flow/ui/features/analytics/views/analytics_screen.dart';
 import 'package:cash_flow/ui/features/auto_sync/views/auto_sync_screen.dart';
+import 'package:cash_flow/ui/features/auto_sync/views/vietqr_scanner_screen.dart';
 import 'package:cash_flow/ui/features/dashboard/views/dashboard_screen.dart';
+import 'package:cash_flow/ui/features/onboarding/views/splash_screen.dart';
 import 'package:cash_flow/ui/features/settings/views/settings_wallets_screen.dart';
 import 'package:cash_flow/ui/features/shell/views/widgets/cashflow_bottom_nav.dart';
 import 'package:cash_flow/ui/features/transactions/views/transactions_map_screen.dart';
 import 'package:cash_flow/ui/features/transactions/views/transactions_screen.dart';
+import 'package:cash_flow/ui/features/transactions/views/widgets/add_transaction_sheet.dart';
+import 'package:cash_flow/ui/features/transactions/views/widgets/transaction_detail_sheet.dart';
 
 class MainShellScreen extends StatefulWidget {
   const MainShellScreen({super.key, required this.dependencies});
@@ -17,106 +28,484 @@ class MainShellScreen extends StatefulWidget {
   State<MainShellScreen> createState() => _MainShellScreenState();
 }
 
-class _MainShellScreenState extends State<MainShellScreen> {
+class _MainShellScreenState extends State<MainShellScreen>
+    with WidgetsBindingObserver {
   int _selectedIndex = 0;
+  final _visitedTabs = <int>{0};
+  StreamSubscription<void>? _entriesSub;
+  StreamSubscription<String>? _notificationTapSub;
+  StreamSubscription<String>? _widgetActionSub;
+  String? _lastTappedEntryId;
+  DateTime? _lastTappedEntryAt;
+  Timer? _refreshTimer;
+  bool _refreshInProgress = false;
+  bool _refreshPending = false;
+  late bool _showSplash = !_isWidgetTest;
+
+  bool get _isWidgetTest =>
+      WidgetsBinding.instance.runtimeType.toString().contains('Test');
 
   @override
   void initState() {
     super.initState();
-    Future.microtask(
-      widget.dependencies.autoSyncViewModel.startListeningNotifications,
+    WidgetsBinding.instance.addObserver(this);
+    _entriesSub = widget.dependencies.cashEntryRepository.onChanged.listen((_) {
+      _scheduleRealtimeRefresh();
+    });
+    _notificationTapSub = widget
+        .dependencies
+        .autoSyncViewModel
+        .tappedTransactionIds
+        .listen(_openTransactionDetailById);
+    _widgetActionSub = widget
+        .dependencies
+        .autoSyncViewModel
+        .widgetActions
+        .listen(_handleWidgetAction);
+    Future.microtask(() async {
+      await Future.wait([
+        _loadStartupPrivacy(),
+        widget.dependencies.dashboardViewModel.refreshBudget(),
+        widget.dependencies.categoryTagRepository.fetchCategories(),
+        widget.dependencies.categoryTagRepository.fetchTags(),
+        widget.dependencies.categoryTagRepository.fetchWallets(),
+      ]);
+      if (!mounted) return;
+      await widget.dependencies.autoSyncViewModel.startListeningNotifications();
+      unawaited(
+        widget.dependencies.autoSyncViewModel.refreshWidgetSnapshot(),
+      );
+      final tappedId = await widget.dependencies.autoSyncViewModel
+          .consumeTappedTransactionId();
+      if (tappedId != null && mounted) {
+        await _openTransactionDetailById(tappedId);
+      }
+      final widgetAction = await widget.dependencies.autoSyncViewModel
+          .consumeWidgetAction();
+      if (widgetAction != null && mounted) {
+        _handleWidgetAction(widgetAction);
+      }
+    });
+  }
+
+  Future<void> _loadStartupPrivacy() async {
+    await widget.dependencies.settingsViewModel.load();
+    if (!mounted) return;
+    widget.dependencies.dashboardViewModel.applyLaunchPrivacy(
+      widget.dependencies.settingsViewModel.state.hideAmountOnLaunch,
     );
+  }
+
+  void _scheduleRealtimeRefresh() {
+    if (!mounted) return;
+    _refreshPending = true;
+    if (_refreshInProgress || _refreshTimer != null) return;
+    _refreshTimer = Timer(AppDurations.fast, () {
+      _refreshTimer = null;
+      unawaited(_refreshLedgerViews());
+    });
+  }
+
+  Future<void> _refreshLedgerViews() async {
+    if (!mounted) return;
+    _refreshPending = false;
+    _refreshInProgress = true;
+    try {
+      await Future.wait([
+        widget.dependencies.dashboardViewModel.load(),
+        widget.dependencies.transactionsViewModel.load(),
+        widget.dependencies.analyticsViewModel.refreshEntries(),
+        widget.dependencies.settingsViewModel.refreshEntries(),
+        widget.dependencies.autoSyncViewModel.refreshWidgetSnapshot(),
+      ]);
+    } finally {
+      _refreshInProgress = false;
+      if (_refreshPending) _scheduleRealtimeRefresh();
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      widget.dependencies.autoSyncViewModel.startListeningNotifications();
+      widget.dependencies.autoSyncViewModel.consumeTappedTransactionId().then((
+        id,
+      ) {
+        if (id != null && mounted) {
+          _openTransactionDetailById(id);
+        }
+      });
+      widget.dependencies.autoSyncViewModel.consumeWidgetAction().then((
+        action,
+      ) {
+        if (action != null && mounted) {
+          _handleWidgetAction(action);
+        }
+      });
+    }
+  }
+
+  Future<void> _openTransactionDetailById(String entryId) async {
+    if (!mounted) return;
+    final now = DateTime.now();
+    if (_lastTappedEntryId == entryId &&
+        _lastTappedEntryAt != null &&
+        now.difference(_lastTappedEntryAt!) < const Duration(seconds: 2)) {
+      return;
+    }
+    _lastTappedEntryId = entryId;
+    _lastTappedEntryAt = now;
+    final res = await widget.dependencies.cashEntryRepository.fetchEntries();
+    if (!mounted) return;
+    final entries = res.when(
+      ok: (list) => list,
+      err: (_) => const <CashEntry>[],
+    );
+    final entry = entries.where((e) => e.id == entryId).firstOrNull;
+    if (entry == null) return;
+    if (_showSplash) {
+      setState(() => _showSplash = false);
+    }
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: false,
+      builder: (_) => TransactionDetailSheet(
+        entry: entry,
+        onEdit: () => showModalBottomSheet<void>(
+          context: context,
+          isScrollControlled: true,
+          useSafeArea: true,
+          showDragHandle: false,
+          builder: (_) => AddTransactionSheet(
+            initialEntry: entry,
+            onSave: widget.dependencies.transactionsViewModel.updateEntry,
+            categoryTagRepository: widget.dependencies.categoryTagRepository,
+          ),
+        ),
+        onDelete: () =>
+            widget.dependencies.transactionsViewModel.deleteEntry(entry.id),
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _refreshTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    _entriesSub?.cancel();
+    _notificationTapSub?.cancel();
+    _widgetActionSub?.cancel();
+    super.dispose();
+  }
+
+  void _handleWidgetAction(String action) {
+    if (!mounted) return;
+    if (_showSplash) {
+      setState(() => _showSplash = false);
+    }
+    switch (action) {
+      case 'open_qr':
+        _openQrScanner();
+      case 'open_add':
+        _openManualAddSheet();
+      case 'open_transactions':
+        _onSelectTab(1);
+      case 'open_dashboard':
+        _onSelectTab(0);
+    }
+  }
+
+  void _openQrScanner() {
+    Navigator.of(context)
+        .push(
+          MaterialPageRoute<void>(
+            builder: (_) => VietQrScannerScreen(
+              viewModel: widget.dependencies.autoSyncViewModel,
+              categoryTagRepository: widget.dependencies.categoryTagRepository,
+            ),
+          ),
+        )
+        .then((_) {
+          widget.dependencies.dashboardViewModel.load();
+          widget.dependencies.transactionsViewModel.load();
+        });
   }
 
   static const _navItems = [
     CashFlowNavItem(
       label: 'Tổng quan',
-      icon: Icons.space_dashboard_outlined,
-      selectedIcon: Icons.space_dashboard_rounded,
+      icon: LucideIcons.bookOpen,
+      selectedIcon: LucideIcons.bookOpen,
     ),
     CashFlowNavItem(
       label: 'Giao dịch',
-      icon: Icons.receipt_long_outlined,
-      selectedIcon: Icons.receipt_long_rounded,
-    ),
-    CashFlowNavItem(
-      label: 'Bản đồ',
-      icon: Icons.map_outlined,
-      selectedIcon: Icons.map_rounded,
-      isCenterHighlight: true,
+      icon: LucideIcons.scrollText,
+      selectedIcon: LucideIcons.scrollText,
     ),
     CashFlowNavItem(
       label: 'Thống kê',
-      icon: Icons.donut_large_outlined,
-      selectedIcon: Icons.donut_large_rounded,
+      icon: LucideIcons.pieChart,
+      selectedIcon: LucideIcons.pieChart,
     ),
     CashFlowNavItem(
       label: 'Cài đặt',
-      icon: Icons.account_balance_wallet_outlined,
-      selectedIcon: Icons.account_balance_wallet_rounded,
+      icon: LucideIcons.wallet,
+      selectedIcon: LucideIcons.wallet,
     ),
   ];
 
   void _onSelectTab(int index) {
-    setState(() => _selectedIndex = index);
-    switch (index) {
-      case 0:
-        widget.dependencies.dashboardViewModel.load();
-      case 1:
-      case 2:
-        widget.dependencies.transactionsViewModel.load();
-      case 3:
-        widget.dependencies.analyticsViewModel.load();
-      case 4:
-        widget.dependencies.settingsViewModel.load();
+    if (_selectedIndex == index) return;
+    setState(() {
+      _selectedIndex = index;
+      _visitedTabs.add(index);
+    });
+    if (index == 0) {
+      unawaited(widget.dependencies.dashboardViewModel.refreshBudget());
     }
   }
 
   void _openAutoSync() {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => AutoSyncScreen(
-          viewModel: widget.dependencies.autoSyncViewModel,
+        builder: (_) =>
+            AutoSyncScreen(viewModel: widget.dependencies.autoSyncViewModel),
+      ),
+    );
+  }
+
+  void _openMap() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => TransactionsMapScreen(
+          viewModel: widget.dependencies.transactionsViewModel,
+          categoryTagRepository: widget.dependencies.categoryTagRepository,
         ),
       ),
     );
   }
 
+  void _openQuickAdd() {
+    showModalBottomSheet<void>(
+      context: context,
+      useSafeArea: true,
+      showDragHandle: false,
+      builder: (sheetCtx) => SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: AppSpacing.md),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const CashFlowSheetHeader(
+                title: 'Thêm giao dịch',
+                subtitle: 'Chọn cách nhập thủ công hoặc quét mã VietQR',
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.md,
+                  AppSpacing.sm,
+                  AppSpacing.md,
+                  AppSpacing.xs,
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: _QuickAddOptionTile(
+                        icon: LucideIcons.penLine,
+                        title: 'Thủ công',
+                        subtitle: 'Nhập số tiền & ảnh',
+                        color: Theme.of(sheetCtx).colorScheme.primary,
+                        onTap: () {
+                          Navigator.of(sheetCtx).pop();
+                          _openManualAddSheet();
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: _QuickAddOptionTile(
+                        icon: LucideIcons.qrCode,
+                        title: 'Quét QR',
+                        subtitle: 'Chọn ví & chuyển tiền',
+                        color: AppColors.incomeFor(sheetCtx),
+                        onTap: () {
+                          Navigator.of(sheetCtx).pop();
+                          _openQrScanner();
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _openManualAddSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: false,
+      builder: (_) => AddTransactionSheet(
+        categoryTagRepository: widget.dependencies.categoryTagRepository,
+        onSave: (entry) async {
+          await widget.dependencies.dashboardViewModel.addEntry(entry);
+          if (_selectedIndex == 1) {
+            await widget.dependencies.transactionsViewModel.load();
+          } else if (_selectedIndex == 2) {
+            await widget.dependencies.analyticsViewModel.load();
+          } else if (_selectedIndex == 3) {
+            await widget.dependencies.settingsViewModel.load();
+          }
+        },
+      ),
+    );
+  }
+
+  late final List<Widget> _pages = [
+    DashboardScreen(
+      viewModel: widget.dependencies.dashboardViewModel,
+      categoryTagRepository: widget.dependencies.categoryTagRepository,
+      onOpenTransactions: () => _onSelectTab(1),
+      onOpenAutoSync: _openAutoSync,
+      onOpenMap: _openMap,
+    ),
+    TransactionsScreen(
+      viewModel: widget.dependencies.transactionsViewModel,
+      categoryTagRepository: widget.dependencies.categoryTagRepository,
+    ),
+    AnalyticsScreen(
+      viewModel: widget.dependencies.analyticsViewModel,
+      categoryTagRepository: widget.dependencies.categoryTagRepository,
+    ),
+    SettingsWalletsScreen(
+      viewModel: widget.dependencies.settingsViewModel,
+      categoryTagRepository: widget.dependencies.categoryTagRepository,
+      analyticsViewModel: widget.dependencies.analyticsViewModel,
+      autoSyncViewModel: widget.dependencies.autoSyncViewModel,
+    ),
+  ];
+
   @override
   Widget build(BuildContext context) {
+    final Widget body;
+    if (_showSplash) {
+      body = CashFlowSplashScreen(
+        key: const ValueKey('cashflow-splash'),
+        duration: const Duration(milliseconds: 400),
+        onFinished: () {
+          if (mounted) {
+            setState(() => _showSplash = false);
+          }
+        },
+      );
+      return body;
+    }
+
     return Scaffold(
-      body: IndexedStack(
-        index: _selectedIndex,
-        children: [
-          DashboardScreen(
-            viewModel: widget.dependencies.dashboardViewModel,
-            categoryTagRepository: widget.dependencies.categoryTagRepository,
-            onOpenTransactions: () => _onSelectTab(1),
-            onOpenAutoSync: _openAutoSync,
-          ),
-          TransactionsScreen(
-            viewModel: widget.dependencies.transactionsViewModel,
-            categoryTagRepository: widget.dependencies.categoryTagRepository,
-          ),
-          TransactionsMapScreen(
-            viewModel: widget.dependencies.transactionsViewModel,
-            categoryTagRepository: widget.dependencies.categoryTagRepository,
-          ),
-          AnalyticsScreen(
-            viewModel: widget.dependencies.analyticsViewModel,
-            categoryTagRepository: widget.dependencies.categoryTagRepository,
-          ),
-          SettingsWalletsScreen(
-            viewModel: widget.dependencies.settingsViewModel,
-            categoryTagRepository: widget.dependencies.categoryTagRepository,
-            analyticsViewModel: widget.dependencies.analyticsViewModel,
-          ),
-        ],
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final stack = IndexedStack(
+            index: _selectedIndex,
+            sizing: StackFit.expand,
+            children: [
+              for (var i = 0; i < _pages.length; i++)
+                if (_visitedTabs.contains(i))
+                  TickerMode(enabled: i == _selectedIndex, child: _pages[i])
+                else
+                  const SizedBox.shrink(),
+            ],
+          );
+          if (constraints.maxWidth > 760) {
+            return Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 720),
+                child: stack,
+              ),
+            );
+          }
+          return stack;
+        },
       ),
       bottomNavigationBar: CashFlowBottomNav(
         selectedIndex: _selectedIndex,
         onSelect: _onSelectTab,
         items: _navItems,
+        onCenterAdd: _openQuickAdd,
+      ),
+    );
+  }
+}
+
+class _QuickAddOptionTile extends StatelessWidget {
+  const _QuickAddOptionTile({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.color,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final Color color;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(AppRadius.xl),
+      child: Container(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        decoration: BoxDecoration(
+          color: scheme.surface,
+          borderRadius: BorderRadius.circular(AppRadius.xl),
+          border: Border.all(color: AppColors.borderFor(context)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: color.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(AppRadius.md),
+              ),
+              child: Icon(icon, size: 20, color: color),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              subtitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: textTheme.labelSmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

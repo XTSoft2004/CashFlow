@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:cash_flow/core/theme/app_colors.dart';
 import 'package:cash_flow/core/theme/app_tokens.dart';
+import 'package:cash_flow/core/utils/currency_formatter.dart';
+import 'package:cash_flow/domain/models/cash_entry.dart';
 import 'package:cash_flow/domain/repositories/category_tag_repository.dart';
-import 'package:cash_flow/ui/components/atoms/app_gap.dart';
 import 'package:cash_flow/ui/components/molecules/empty_state.dart';
 import 'package:cash_flow/ui/components/organisms/cashflow_header.dart';
-import 'package:cash_flow/ui/components/organisms/section_header.dart';
+import 'package:cash_flow/ui/components/organisms/cashflow_map_view.dart';
 import 'package:cash_flow/ui/features/dashboard/view_models/dashboard_view_model.dart';
 import 'package:cash_flow/ui/features/dashboard/views/widgets/balance_summary_card.dart';
-import 'package:cash_flow/ui/features/dashboard/views/widgets/cash_entry_list_item.dart';
 import 'package:cash_flow/ui/features/transactions/views/widgets/add_transaction_sheet.dart';
 import 'package:cash_flow/ui/features/transactions/views/widgets/transaction_detail_sheet.dart';
 
@@ -18,12 +20,14 @@ class DashboardScreen extends StatefulWidget {
     this.categoryTagRepository,
     this.onOpenTransactions,
     this.onOpenAutoSync,
+    this.onOpenMap,
   });
 
   final DashboardViewModel viewModel;
   final CategoryTagRepository? categoryTagRepository;
   final VoidCallback? onOpenTransactions;
   final VoidCallback? onOpenAutoSync;
+  final VoidCallback? onOpenMap;
 
   @override
   State<DashboardScreen> createState() => _DashboardScreenState();
@@ -51,18 +55,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final now = DateTime.now();
+
     return Scaffold(
       appBar: CashFlowHeader(
         title: 'CashFlow',
-        subtitle: 'Quản lý dòng tiền',
+        subtitle: 'Tháng ${now.month} · ${now.year}',
         showBrandMark: true,
         actions: [
-          CashFlowHeaderAction(
-            icon: Icons.add_rounded,
-            tooltip: 'Thêm giao dịch',
-            highlighted: true,
-            onPressed: _openAddTransactionSheet,
-          ),
+          if (widget.onOpenAutoSync != null)
+            CashFlowHeaderAction(
+              icon: LucideIcons.qrCode,
+              tooltip: 'Quét VietQR',
+              onPressed: widget.onOpenAutoSync!,
+            ),
         ],
       ),
       body: ListenableBuilder(
@@ -76,7 +82,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
           if (state.errorMessage != null && state.entries.isEmpty) {
             return EmptyState(
-              icon: Icons.error_outline_rounded,
+              icon: LucideIcons.circleAlert,
               title: 'Không thể tải dữ liệu dòng tiền',
               subtitle: state.errorMessage,
               action: FilledButton(
@@ -86,27 +92,23 @@ class _DashboardScreenState extends State<DashboardScreen> {
             );
           }
 
-          return LayoutBuilder(
-            builder: (context, constraints) {
-              final textScale = MediaQuery.textScalerOf(context).scale(1);
-              final useUnifiedScroll =
-                  constraints.maxHeight < 560 || textScale > 1.4;
-
-              final headerContent = Padding(
+          return CustomScrollView(
+            slivers: [
+              SliverPadding(
                 padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.md,
+                  AppSpacing.sm + 4,
                   AppSpacing.xs,
-                  AppSpacing.md,
-                  AppSpacing.xs,
+                  AppSpacing.sm + 4,
+                  AppSpacing.md + 4,
                 ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
+                sliver: SliverList.list(
                   children: [
                     RepaintBoundary(
                       child: BalanceSummaryCard(
                         netBalance: state.netBalance,
-                        totalIncome: state.totalIncome,
-                        totalExpense: state.totalExpense,
+                        totalIncome: state.monthIncome,
+                        totalExpense: state.monthExpense,
+                        monthlyBudget: state.monthlyBudget,
                         entries: state.entries,
                         isAmountHidden: state.isAmountHidden,
                         onToggleVisibility:
@@ -115,124 +117,228 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         onQuickQr: widget.onOpenAutoSync,
                       ),
                     ),
-                    const AppGap.sm(),
-                    SectionHeader(
-                      title: 'Giao dịch gần đây',
-                      trailing: widget.onOpenTransactions != null
-                          ? TextButton(
-                              onPressed: widget.onOpenTransactions,
-                              style: TextButton.styleFrom(
-                                visualDensity: VisualDensity.compact,
+                    const SizedBox(height: 6),
+                    SizedBox(
+                      height: (MediaQuery.sizeOf(context).height * .30).clamp(
+                        200.0,
+                        300.0,
+                      ),
+                      child: _DashboardMapCard(
+                        isAmountHidden: state.isAmountHidden,
+                        entries: state.entries,
+                        onOpenMap: widget.onOpenMap,
+                        onSelectEntry: (entry) {
+                          showModalBottomSheet<void>(
+                            context: context,
+                            isScrollControlled: true,
+                            useSafeArea: true,
+                            showDragHandle: false,
+                            builder: (_) => TransactionDetailSheet(
+                              entry: entry,
+                              onEdit: () => showModalBottomSheet<void>(
+                                context: context,
+                                isScrollControlled: true,
+                                useSafeArea: true,
+                                showDragHandle: false,
+                                builder: (_) => AddTransactionSheet(
+                                  initialEntry: entry,
+                                  onSave: widget.viewModel.updateEntry,
+                                  categoryTagRepository:
+                                      widget.categoryTagRepository,
+                                ),
                               ),
-                              child: const Text('Xem tất cả'),
-                            )
-                          : null,
+                              onDelete: () =>
+                                  widget.viewModel.deleteEntry(entry.id),
+                            ),
+                          );
+                        },
+                      ),
                     ),
                   ],
                 ),
-              );
-
-              if (useUnifiedScroll) {
-                return RefreshIndicator(
-                  onRefresh: widget.viewModel.load,
-                  child: CustomScrollView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    slivers: [
-                    SliverToBoxAdapter(child: headerContent),
-                    if (state.entries.isEmpty)
-                      const SliverFillRemaining(
-                        hasScrollBody: false,
-                        child: EmptyState(
-                          icon: Icons.account_balance_wallet_outlined,
-                          title: 'Chưa có giao dịch nào',
-                          subtitle:
-                              'Nhấn Ghi thu/chi để ghi lại khoản đầu tiên.',
-                        ),
-                      )
-                    else
-                      SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(
-                          AppSpacing.md,
-                          0,
-                          AppSpacing.md,
-                          AppSpacing.md,
-                        ),
-                        sliver: SliverList.separated(
-                          itemCount: state.entries.length,
-                          separatorBuilder: (_, _) => const AppGap.xs(),
-                          itemBuilder: (context, index) => _buildItem(state, index),
-                        ),
-                      ),
-                  ],
-                ),
-                );
-              }
-
-              return Column(
-                children: [
-                  headerContent,
-                  Expanded(
-                    child: state.entries.isEmpty
-                        ? const EmptyState(
-                            icon: Icons.account_balance_wallet_outlined,
-                            title: 'Chưa có giao dịch nào',
-                            subtitle:
-                                'Nhấn Ghi thu/chi để ghi lại khoản đầu tiên.',
-                          )
-                        : RefreshIndicator(
-                            onRefresh: widget.viewModel.load,
-                            child: ListView.separated(
-                              physics: const AlwaysScrollableScrollPhysics(),
-                              padding: const EdgeInsets.fromLTRB(
-                                AppSpacing.md,
-                                0,
-                                AppSpacing.md,
-                                AppSpacing.md,
-                              ),
-                              itemCount: state.entries.length,
-                              separatorBuilder: (_, _) => const AppGap.xs(),
-                              itemBuilder: (context, index) =>
-                                  _buildItem(state, index),
-                            ),
-                          ),
-                  ),
-                ],
-              );
-            },
+              ),
+            ],
           );
         },
       ),
     );
   }
+}
 
-  Widget _buildItem(DashboardState state, int index) {
-    final entry = state.entries[index];
-    return CashEntryListItem(
-      key: ValueKey(entry.id),
-      entry: entry,
-      isAmountHidden: state.isAmountHidden,
-      onTap: () => showModalBottomSheet<void>(
-        context: context,
-        isScrollControlled: true,
-        useSafeArea: true,
-        showDragHandle: false,
-        builder: (_) => TransactionDetailSheet(
-          entry: entry,
-          onEdit: () => showModalBottomSheet<void>(
-            context: context,
-            isScrollControlled: true,
-            useSafeArea: true,
-            showDragHandle: false,
-            builder: (_) => AddTransactionSheet(
-              initialEntry: entry,
-              onSave: widget.viewModel.updateEntry,
-              categoryTagRepository: widget.categoryTagRepository,
+class _DashboardMapCard extends StatelessWidget {
+  const _DashboardMapCard({
+    required this.entries,
+    required this.onSelectEntry,
+    required this.isAmountHidden,
+    this.onOpenMap,
+  });
+
+  final List<CashEntry> entries;
+  final ValueChanged<CashEntry> onSelectEntry;
+  final bool isAmountHidden;
+  final VoidCallback? onOpenMap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final borderColor = AppColors.borderFor(context);
+    final geoEntries = entries
+        .where((e) => e.hasLocation && !e.isPending)
+        .toList();
+
+    final markers = geoEntries.map((entry) {
+      final isIncome = entry.type == CashEntryType.income;
+      return CashFlowMapMarker(
+        id: entry.id,
+        latitude: entry.latitude!,
+        longitude: entry.longitude!,
+        title: entry.title,
+        snippet: isAmountHidden
+            ? null
+            : '${isIncome ? '+' : '-'}${CurrencyFormatter.formatCompactVnd(entry.amount)}',
+        signedAmount: isAmountHidden ? null : entry.signedAmount,
+        photoPath: entry.photoPaths.isNotEmpty ? entry.photoPaths.first : null,
+        icon: AppColors.categoryIcon(entry.category),
+        color: AppColors.categoryColor(entry.category),
+        onTap: () => onSelectEntry(entry),
+      );
+    }).toList();
+
+    return Container(
+      decoration: BoxDecoration(
+        color: scheme.surface,
+        borderRadius: BorderRadius.circular(AppRadius.xl),
+        border: Border.all(color: borderColor),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.04),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.md,
+              AppSpacing.xs + 2,
+              AppSpacing.xs + 2,
+              AppSpacing.xs,
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Row(
+                    children: [
+                      Icon(LucideIcons.mapPin, size: 14, color: scheme.primary),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          'Bản đồ chi tiêu',
+                          style: textTheme.labelMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            color: scheme.onSurface,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.softSurfaceFor(context),
+                              borderRadius: AppRadius.chip,
+                            ),
+                            child: Text(
+                              geoEntries.isEmpty
+                                  ? '0 điểm'
+                                  : '${geoEntries.length} điểm',
+                              maxLines: 1,
+                              style: textTheme.labelSmall?.copyWith(
+                                color: scheme.onSurfaceVariant,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (onOpenMap != null) ...[
+                  const SizedBox(width: 4),
+                  Flexible(
+                    flex: 0,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: InkWell(
+                        onTap: onOpenMap,
+                        borderRadius: AppRadius.chip,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 4,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                'Mở rộng',
+                                maxLines: 1,
+                                style: textTheme.labelSmall?.copyWith(
+                                  color: scheme.primary,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              Icon(
+                                LucideIcons.maximize2,
+                                size: 12,
+                                color: scheme.primary,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
             ),
           ),
-          onDelete: () => widget.viewModel.deleteEntry(entry.id),
-        ),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.xs,
+                0,
+                AppSpacing.xs,
+                AppSpacing.xs,
+              ),
+              child: RepaintBoundary(
+                child: CashFlowMapView(
+                  height: null,
+                  interactive: false,
+                  enableClustering: true,
+                  focusUserCity: true,
+                  markers: markers,
+                  borderRadius: BorderRadius.circular(AppRadius.lg),
+                  overlayBadgeText: geoEntries.isEmpty
+                      ? 'Chưa có giao dịch gắn GPS'
+                      : null,
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
-      onDelete: () => widget.viewModel.deleteEntry(entry.id),
     );
   }
 }

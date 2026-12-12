@@ -39,3 +39,11 @@ Còn các widget **chỉ thuộc về 1 feature** (ví dụ `BalanceSummaryCard`
    - Tham số bắt buộc dùng `required`, tham số tùy chọn có default hợp lý.
    - Callback đặt tên chuẩn Flutter (`onTap`, `onDelete`, `onChanged`).
    - Không truyền cả `ViewModel` vào atom/molecule; chỉ truyền dữ liệu thuần (`String`, `int`, `VoidCallback`) để component tái sử dụng được ở mọi nơi.
+
+## 4. Quy tắc Responsive & Chống vỡ nút / tràn chữ
+
+1. **Không nhồi ≥ 3 nút chữ trên 1 hàng mobile**: Tối đa 2 nút cạnh nhau (`Expanded` chia đều) hoặc 1 nút chính full-width ở trên + 2 nút phụ `Expanded` ở dưới.
+2. **Nhãn nút luôn 1 dòng**: Mọi chữ trong `FilledButton`, `OutlinedButton`, `TextButton`, `SegmentedButton` phải dùng `maxLines: 1`, `softWrap: false`, `overflow: TextOverflow.ellipsis` hoặc `FittedBox(fit: BoxFit.scaleDown)` để nút không bao giờ tự xuống 2 dòng làm méo chiều cao.
+3. **Thích ứng mọi kích thước màn hình (320px → Tablet/Desktop)**:
+   - Dùng `LayoutBuilder` + `MediaQuery.textScalerOf(context)` để tự chuyển layout hoặc cuộn (`SingleChildScrollView`) khi màn hình nhỏ (`< 360dp`) hoặc `textScale > 1.35`.
+   - BottomSheet giới hạn `maxWidth: 560` để gọn gàng trên màn hình lớn.

@@ -10,12 +10,6 @@ class InMemoryBudgetRepository implements BudgetRepository {
 
   static const List<BudgetLimit> _defaultSeed = [
     BudgetLimit(id: 'budget-monthly', limitAmount: 10000000),
-    BudgetLimit(id: 'budget-food', category: 'Food', limitAmount: 2000000),
-    BudgetLimit(
-      id: 'budget-housing',
-      category: 'Housing',
-      limitAmount: 7500000,
-    ),
   ];
 
   @override

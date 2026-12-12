@@ -1,38 +1,48 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-/// Emerald & Warm Slate semantic color tokens (WCAG AA >= 4.5:1 contrast).
+/// CashFlow Signature Palette ("Porcelain Mint & Vibrant Jade"):
+/// Single youthful, modern fintech theme with crisp contrast (WCAG AA >= 4.5:1).
 abstract final class AppColors {
-  static const Color seed = Color(0xFF059669);
-  static const Color secondary = Color(0xFF0D9488);
+  // Brand & Primary Accent (Vibrant Jade)
+  static const Color seed = Color(0xFF0B8765);
+  static const Color seedDark = Color(0xFF34D399);
+  static const Color secondary = Color(0xFF6366F1);
 
-  // Semantic status
+  // Semantic status (fresh, modern high-contrast)
   static const Color income = Color(0xFF059669);
   static const Color incomeDark = Color(0xFF34D399);
-  static const Color expense = Color(0xFFDC2626);
-  static const Color expenseDark = Color(0xFFF87171);
+  static const Color expense = Color(0xFFE11D48);
+  static const Color expenseDark = Color(0xFFFB7185);
   static const Color warning = Color(0xFFD97706);
   static const Color warningDark = Color(0xFFFBBF24);
 
-  // Light canvas & card surfaces
+  // Crisp Porcelain Mint surfaces
   static const Color lightCanvas = Color(0xFFF6F8F7);
   static const Color lightCard = Color(0xFFFFFFFF);
-  static const Color lightSoftSurface = Color(0xFFEDF2F0);
-  static const Color lightCardBorder = Color(0xFFE2E8E5);
+  static const Color lightSoftSurface = Color(0xFFEDF2EF);
+  static const Color lightCardBorder = Color(0xFFE2E9E5);
+  static const Color lightInkPrimary = Color(0xFF0F172A);
+  static const Color lightInkSecondary = Color(0xFF475569);
+  static const Color lightInkMuted = Color(0xFF64748B);
 
-  // Dark canvas & card surfaces
-  static const Color darkCanvas = Color(0xFF0B1210);
-  static const Color darkCard = Color(0xFF131D1A);
-  static const Color darkSoftSurface = Color(0xFF1B2925);
-  static const Color darkCardBorder = Color(0xFF243630);
+  // Retained aliases for single-theme compatibility
+  static const Color darkCanvas = lightCanvas;
+  static const Color darkCard = lightCard;
+  static const Color darkSoftSurface = lightSoftSurface;
+  static const Color darkCardBorder = lightCardBorder;
+  static const Color darkInkPrimary = lightInkPrimary;
+  static const Color darkInkSecondary = lightInkSecondary;
+  static const Color darkInkMuted = lightInkMuted;
 
-  // Deep Emerald Obsidian Hero Card tokens
-  static const Color heroSurface = Color(0xFF0B3B34);
-  static const Color heroSurfaceEnd = Color(0xFF0D2B27);
+  // Signature Hero & Chart tokens
+  static const Color heroSurface = Color(0xFF0B3B31);
+  static const Color heroSurfaceEnd = Color(0xFF0F4F41);
   static const Color heroOnSurface = Color(0xFFF8FAFC);
-  static const Color heroMuted = Color(0xFFA7C4BD);
-  static const Color heroBarNormal = Color(0xFF1E4D45);
-  static const Color heroBarToday = Color(0xFF34D399);
-  static const Color heroBarAlert = Color(0xFFFB7185);
+  static const Color heroMuted = Color(0xFFA7F3D0);
+  static const Color heroBarNormal = Color(0xFFDCE5E0);
+  static const Color heroBarToday = Color(0xFF0B8765);
+  static const Color heroBarAlert = Color(0xFFE11D48);
 
   static Color incomeFor(BuildContext context) =>
       Theme.of(context).brightness == Brightness.dark ? incomeDark : income;
@@ -43,14 +53,24 @@ abstract final class AppColors {
   static Color warningFor(BuildContext context) =>
       Theme.of(context).brightness == Brightness.dark ? warningDark : warning;
 
+  static Color borderFor(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark
+          ? darkCardBorder
+          : lightCardBorder;
+
+  static Color softSurfaceFor(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark
+          ? darkSoftSurface
+          : lightSoftSurface;
+
   static Color categoryColor(String category) {
     return switch (category.toLowerCase()) {
-      'food' => const Color(0xFFD97706),
-      'housing' => const Color(0xFF0D9488),
-      'transport' => const Color(0xFF0284C7),
-      'shopping' => const Color(0xFFDB2777),
+      'food' => const Color(0xFFF97316),
+      'housing' => const Color(0xFF0B8765),
+      'transport' => const Color(0xFF3B82F6),
+      'shopping' => const Color(0xFFEC4899),
       'salary' => income,
-      _ => const Color(0xFF64748B),
+      _ => const Color(0xFF8B5CF6),
     };
   }
 
@@ -68,30 +88,30 @@ abstract final class AppColors {
 
   static IconData categoryIcon(String category) {
     return switch (category.toLowerCase()) {
-      'food' => Icons.restaurant_rounded,
-      'housing' => Icons.home_rounded,
-      'transport' => Icons.directions_car_rounded,
-      'shopping' => Icons.shopping_bag_rounded,
-      'salary' => Icons.payments_rounded,
-      _ => Icons.category_rounded,
+      'food' => LucideIcons.utensils,
+      'housing' => LucideIcons.house,
+      'transport' => LucideIcons.car,
+      'shopping' => LucideIcons.shoppingBag,
+      'salary' => LucideIcons.banknote,
+      _ => LucideIcons.tag,
     };
   }
 
   static Color walletColor(String wallet) {
     return switch (wallet.toLowerCase()) {
-      'vietcombank' => const Color(0xFF059669),
-      'techcombank' => const Color(0xFFDC2626),
+      'vietcombank' => const Color(0xFF0B8765),
+      'techcombank' => const Color(0xFFE11D48),
       'mb bank' => const Color(0xFF2563EB),
       'momo' => const Color(0xFFDB2777),
-      _ => const Color(0xFF0D9488),
+      _ => const Color(0xFF475569),
     };
   }
 
   static IconData walletIcon(String wallet) {
     return switch (wallet.toLowerCase()) {
-      'tiền mặt' => Icons.payments_outlined,
-      'momo' => Icons.smartphone_rounded,
-      _ => Icons.account_balance_rounded,
+      'tiền mặt' => LucideIcons.banknote,
+      'momo' => LucideIcons.smartphone,
+      _ => LucideIcons.landmark,
     };
   }
 
@@ -99,19 +119,18 @@ abstract final class AppColors {
     seedColor: seed,
     secondary: secondary,
     brightness: Brightness.light,
-    surface: lightCanvas,
-    surfaceContainerLowest: lightCard,
-    surfaceContainerLow: lightCard,
-    surfaceContainer: lightSoftSurface,
+  ).copyWith(
+    primary: seed,
+    onPrimary: const Color(0xFFFFFFFF),
+    secondary: secondary,
+    surface: lightCard,
+    onSurface: lightInkPrimary,
+    onSurfaceVariant: lightInkSecondary,
+    outline: lightCardBorder,
+    outlineVariant: lightCardBorder,
+    surfaceContainerHighest: lightSoftSurface,
+    error: expense,
   );
 
-  static final ColorScheme darkScheme = ColorScheme.fromSeed(
-    seedColor: seed,
-    secondary: secondary,
-    brightness: Brightness.dark,
-    surface: darkCanvas,
-    surfaceContainerLowest: darkCard,
-    surfaceContainerLow: darkCard,
-    surfaceContainer: darkSoftSurface,
-  );
+  static final ColorScheme darkScheme = lightScheme;
 }

@@ -3,10 +3,14 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:cash_flow/core/theme/app_colors.dart';
 import 'package:cash_flow/core/theme/app_tokens.dart';
+import 'package:cash_flow/core/theme/bank_catalog.dart';
 import 'package:cash_flow/core/utils/currency_formatter.dart';
 import 'package:cash_flow/domain/models/cash_entry.dart';
 import 'package:cash_flow/ui/components/atoms/app_badge.dart';
 import 'package:cash_flow/ui/components/atoms/app_gap.dart';
+import 'package:cash_flow/ui/components/atoms/category_avatar.dart';
+import 'package:cash_flow/ui/components/atoms/wallet_avatar.dart';
+import 'package:cash_flow/ui/components/molecules/app_button_bar.dart';
 import 'package:cash_flow/ui/components/molecules/app_card.dart';
 import 'package:cash_flow/ui/components/molecules/confirm_dialog.dart';
 import 'package:cash_flow/ui/components/organisms/cashflow_map_view.dart';
@@ -64,6 +68,32 @@ class _TransactionDetailSheetState extends State<TransactionDetailSheet> {
     );
   }
 
+  static String _formatNoteForDisplay(String raw) {
+    final cleanedLines = <String>[];
+    for (final rawLine in raw.split(RegExp(r'\r?\n'))) {
+      final line = rawLine.trim().replaceAll(RegExp(r'[ \t]{2,}'), ' ');
+      if (line.isEmpty) continue;
+      final lower = line.toLowerCase();
+      if (lower.endsWith('thân mến,') ||
+          lower.endsWith('than men,') ||
+          lower.startsWith('dear ') ||
+          lower.startsWith('kính gửi') ||
+          lower.startsWith('cảm ơn quý khách') ||
+          lower.startsWith('cam on quy khach') ||
+          lower == 'trân trọng,' ||
+          lower == 'tran trong,' ||
+          lower.startsWith('trân trọng,') ||
+          lower == 'best regards,' ||
+          lower == 'timo digital bank by bvbank' ||
+          lower.contains('email được gửi tự động') ||
+          lower.contains('vui lòng không trả lời')) {
+        continue;
+      }
+      cleanedLines.add(line);
+    }
+    return cleanedLines.isEmpty ? raw.trim() : cleanedLines.join('\n');
+  }
+
   String _sourceLabel(CashEntrySource source) {
     return switch (source) {
       CashEntrySource.manual => 'Nhập thủ công',
@@ -111,43 +141,25 @@ class _TransactionDetailSheetState extends State<TransactionDetailSheet> {
               onVerticalDragEnd: _onHeaderDragEnd,
               child: const CashFlowSheetHeader(title: 'Chi tiết giao dịch'),
             ),
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onVerticalDragUpdate: _onHeaderDragUpdate,
-              onVerticalDragEnd: _onHeaderDragEnd,
-              child: Container(
-                constraints: BoxConstraints(
-                  maxHeight: MediaQuery.sizeOf(context).height * 0.44,
+            Expanded(
+              child: ListView(
+                controller: scrollController,
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.md,
+                  AppSpacing.sm,
+                  AppSpacing.md,
+                  AppSpacing.md,
                 ),
-                decoration: BoxDecoration(
-                  color: scheme.surface,
-                  border: Border(bottom: BorderSide(color: borderColor)),
-                ),
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.md,
-                    AppSpacing.sm,
-                    AppSpacing.md,
-                    AppSpacing.sm,
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Row(
+                children: [
+                  Row(
                         children: [
-                          Container(
-                            width: 46,
-                            height: 46,
-                            decoration: BoxDecoration(
-                              color: catColor.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(AppRadius.md),
+                          if (BankCatalog.logoFor(entry.walletName) != null)
+                            WalletAvatar(walletName: entry.walletName, size: 36)
+                          else
+                            CategoryAvatar(
+                              category: entry.category,
+                              size: 46,
                             ),
-                            child: Icon(
-                              AppColors.categoryIcon(entry.category),
-                              color: catColor,
-                              size: 23,
-                            ),
-                          ),
                           const AppGap.sm(),
                           Expanded(
                             child: Column(
@@ -206,9 +218,16 @@ class _TransactionDetailSheetState extends State<TransactionDetailSheet> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    'Số tiền giao dịch',
+                                    entry.isPending
+                                        ? 'Trạng thái · Chờ xác nhận'
+                                        : 'Số tiền giao dịch',
                                     style: textTheme.labelSmall?.copyWith(
-                                      color: scheme.onSurfaceVariant,
+                                      color: entry.isPending
+                                          ? AppColors.warningFor(context)
+                                          : scheme.onSurfaceVariant,
+                                      fontWeight: entry.isPending
+                                          ? FontWeight.w700
+                                          : FontWeight.w400,
                                     ),
                                   ),
                                   const AppGap.xxs(),
@@ -216,9 +235,13 @@ class _TransactionDetailSheetState extends State<TransactionDetailSheet> {
                                     fit: BoxFit.scaleDown,
                                     alignment: Alignment.centerLeft,
                                     child: Text(
-                                      '$prefix${CurrencyFormatter.formatVnd(entry.amount)}',
+                                      entry.isPending && entry.amount == 0
+                                          ? 'Chờ xác nhận'
+                                          : '$prefix${CurrencyFormatter.formatVnd(entry.amount)}',
                                       style: textTheme.headlineSmall?.copyWith(
-                                        color: amountColor,
+                                        color: entry.isPending
+                                            ? AppColors.warningFor(context)
+                                            : amountColor,
                                         fontWeight: FontWeight.w800,
                                         fontFeatures: const [
                                           FontFeature.tabularFigures(),
@@ -291,21 +314,7 @@ class _TransactionDetailSheetState extends State<TransactionDetailSheet> {
                           ],
                         ),
                       ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            Expanded(
-              child: ListView(
-                controller: scrollController,
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.md,
-                  AppSpacing.xs,
-                  AppSpacing.md,
-                  AppSpacing.md,
-                ),
-                children: [
+                      const AppGap.sm(),
                   if (entry.note != null && entry.note!.isNotEmpty) ...[
                     const AppGap.sm(),
                     AppCard(
@@ -330,7 +339,12 @@ class _TransactionDetailSheetState extends State<TransactionDetailSheet> {
                                   ),
                                 ),
                                 const SizedBox(height: 2),
-                                Text(entry.note!, style: textTheme.bodyMedium),
+                                Text(
+                                  _formatNoteForDisplay(entry.note!),
+                                  style: textTheme.bodyMedium?.copyWith(
+                                    height: 1.45,
+                                  ),
+                                ),
                               ],
                             ),
                           ),
@@ -382,8 +396,17 @@ class _TransactionDetailSheetState extends State<TransactionDetailSheet> {
                             Navigator.of(context).pop();
                             widget.onEdit!();
                           },
-                          icon: const Icon(Icons.edit_outlined, size: 18),
-                          label: const Text('Chỉnh sửa'),
+                          icon: Icon(
+                            entry.isPending
+                                ? Icons.check_circle_outline_rounded
+                                : Icons.edit_outlined,
+                            size: 18,
+                          ),
+                          label: AppButtonLabel(
+                            entry.isPending
+                                ? 'Xác nhận & Hoàn thành'
+                                : 'Chỉnh sửa',
+                          ),
                         ),
                       ),
                     if (widget.onEdit != null && widget.onDelete != null)
@@ -413,7 +436,7 @@ class _TransactionDetailSheetState extends State<TransactionDetailSheet> {
                             size: 18,
                             color: amountColor,
                           ),
-                          label: const Text('Xóa'),
+                          label: const AppButtonLabel('Xóa'),
                         ),
                       ),
                   ],
@@ -456,6 +479,10 @@ class _LocationPreviewCard extends StatelessWidget {
                 latitude: lat,
                 longitude: lng,
                 title: entry.locationName ?? 'Vị trí giao dịch',
+                photoPath:
+                    entry.photoPaths.isNotEmpty ? entry.photoPaths.first : null,
+                icon: AppColors.categoryIcon(entry.category),
+                color: AppColors.categoryColor(entry.category),
               ),
             ],
           ),

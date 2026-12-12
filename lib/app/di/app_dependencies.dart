@@ -1,6 +1,13 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
+import 'package:cash_flow/data/database/app_database.dart';
 import 'package:cash_flow/data/repositories/in_memory_budget_repository.dart';
 import 'package:cash_flow/data/repositories/in_memory_cash_entry_repository.dart';
 import 'package:cash_flow/data/repositories/in_memory_category_tag_repository.dart';
+import 'package:cash_flow/data/repositories/sqlite_budget_repository.dart';
+import 'package:cash_flow/data/repositories/sqlite_cash_entry_repository.dart';
+import 'package:cash_flow/data/repositories/sqlite_category_tag_repository.dart';
+import 'package:cash_flow/data/services/app_settings_storage.dart';
 import 'package:cash_flow/data/services/local_cash_storage_service.dart';
 import 'package:cash_flow/domain/repositories/budget_repository.dart';
 import 'package:cash_flow/domain/repositories/cash_entry_repository.dart';
@@ -25,15 +32,43 @@ class AppDependencies {
   });
 
   factory AppDependencies.create() {
-    final storage = LocalCashStorageService();
-    final repository = InMemoryCashEntryRepository(storage: storage);
-    final budgetRepo = InMemoryBudgetRepository();
-    final categoryTagRepo = InMemoryCategoryTagRepository();
+    final isWidgetTest = WidgetsBinding.instance.runtimeType
+        .toString()
+        .contains('Test');
+    final useInMemory = kIsWeb || isWidgetTest;
+
+    late final CashEntryRepository repository;
+    late final BudgetRepository budgetRepo;
+    late final CategoryTagRepository categoryTagRepo;
+    AppSettingsStorage? settingsStorage;
+
+    if (useInMemory) {
+      final storage = LocalCashStorageService();
+      repository = InMemoryCashEntryRepository(storage: storage);
+      budgetRepo = InMemoryBudgetRepository();
+      categoryTagRepo = InMemoryCategoryTagRepository();
+    } else {
+      final db = AppDatabase.instance;
+      repository = SqliteCashEntryRepository(database: db);
+      budgetRepo = SqliteBudgetRepository(database: db);
+      categoryTagRepo = SqliteCategoryTagRepository(database: db);
+      settingsStorage = AppSettingsStorage(database: db);
+    }
+
+    final settingsViewModel = SettingsViewModel(
+      repository: repository,
+      settingsStorage: settingsStorage,
+    );
+
     return AppDependencies(
       cashEntryRepository: repository,
       budgetRepository: budgetRepo,
       categoryTagRepository: categoryTagRepo,
-      dashboardViewModel: DashboardViewModel(repository: repository),
+      dashboardViewModel: DashboardViewModel(
+        repository: repository,
+        budgetRepository: budgetRepo,
+        hideUntilSettingsLoad: settingsStorage != null,
+      ),
       transactionsViewModel: TransactionsViewModel(repository: repository),
       analyticsViewModel: AnalyticsViewModel(
         entryRepository: repository,
@@ -43,8 +78,11 @@ class AppDependencies {
         repository: repository,
         budgetRepository: budgetRepo,
         categoryTagRepository: categoryTagRepo,
+        emailAvailable: !useInMemory,
+        hideAmountsInNotifications: () =>
+            settingsViewModel.state.hideAmountInNotifications,
       ),
-      settingsViewModel: SettingsViewModel(repository: repository),
+      settingsViewModel: settingsViewModel,
     );
   }
 

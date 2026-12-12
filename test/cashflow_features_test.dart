@@ -1,16 +1,24 @@
 import 'package:cash_flow/app/app.dart';
+import 'package:cash_flow/core/utils/bank_email_parser.dart';
 import 'package:cash_flow/core/utils/bank_notification_parser.dart';
 import 'package:cash_flow/core/utils/currency_formatter.dart';
 import 'package:cash_flow/core/utils/home_widget_snapshot.dart';
+import 'package:cash_flow/core/utils/location_clusterer.dart';
+import 'package:cash_flow/core/utils/reverse_geocoder.dart';
 import 'package:cash_flow/core/utils/vietqr_parser.dart';
+import 'package:cash_flow/data/repositories/in_memory_budget_repository.dart';
 import 'package:cash_flow/data/repositories/in_memory_cash_entry_repository.dart';
 import 'package:cash_flow/data/repositories/in_memory_category_tag_repository.dart';
+import 'package:cash_flow/data/services/bank_notification_bridge.dart';
 import 'package:cash_flow/data/services/local_cash_storage_service.dart';
 import 'package:cash_flow/domain/models/budget_limit.dart';
 import 'package:cash_flow/domain/models/cash_entry.dart';
 import 'package:cash_flow/domain/models/category_item.dart';
 import 'package:cash_flow/domain/models/tag_item.dart';
 import 'package:cash_flow/domain/models/transaction_filter.dart';
+import 'package:cash_flow/ui/features/auto_sync/view_models/auto_sync_view_model.dart';
+import 'package:cash_flow/ui/features/onboarding/views/permission_checklist_screen.dart';
+import 'package:cash_flow/ui/features/onboarding/views/splash_screen.dart';
 import 'package:cash_flow/ui/features/settings/view_models/settings_view_model.dart';
 import 'package:cash_flow/ui/features/transactions/view_models/transactions_view_model.dart';
 import 'package:flutter/material.dart';
@@ -28,6 +36,17 @@ void main() {
       expect(parsed!.bankName, 'Vietcombank');
       expect(parsed.amount, 65000);
       expect(parsed.type, CashEntryType.expense);
+
+      final timoParsed = BankNotificationParser.parse(
+        packageOrSource: 'io.lifestyle.plus',
+        title: 'Timo',
+        body: 'Tai khoan -50,000 VND. ND: Chuyen khoan VietQR',
+        requireKnownPackage: true,
+      );
+      expect(timoParsed, isNotNull);
+      expect(timoParsed!.bankName, 'Timo');
+      expect(timoParsed.amount, 50000);
+      expect(timoParsed.type, CashEntryType.expense);
     });
 
     test('parses MoMo incoming notification', () {
@@ -40,6 +59,20 @@ void main() {
       expect(parsed!.bankName, 'MoMo');
       expect(parsed.amount, 150000);
       expect(parsed.type, CashEntryType.income);
+    });
+
+    test('parses MoMo bank transfer incoming with ₫ and Lời nhắn', () {
+      final parsed = BankNotificationParser.parse(
+        packageOrSource: 'com.mservice.momotransfer',
+        title: 'Nhận chuyển khoản từ TRAN XUAN TRUONG',
+        body:
+            'Số tiền 5.555\u00a0₫ về Túi Thần Tài. Lời nhắn: "Tran Xuan Truong chuyen tien tu Timo".',
+      );
+      expect(parsed, isNotNull);
+      expect(parsed!.bankName, 'MoMo');
+      expect(parsed.amount, 5555);
+      expect(parsed.type, CashEntryType.income);
+      expect(parsed.note, contains('Tran Xuan Truong chuyen tien tu Timo'));
     });
 
     test('parses BIDV expense with remaining balance', () {
@@ -147,6 +180,14 @@ void main() {
     });
   });
 
+  test('spatial indexing groups close points across the date line', () {
+    final points = [(0.0, 179.9999), (0.0, -179.9999), (0.0, 179.9)];
+    final groups = LocationClusterer.groupNearby(points, (point) => point, radiusKm: 0.1);
+    expect(groups.map((group) => group.length), [2, 1]);
+    final longitude = LocationClusterer.meanLongitude(groups.first.map((point) => point.$2));
+    expect(longitude.abs(), closeTo(180, 0.00001));
+  });
+
   group('HomeWidgetSnapshot', () {
     test('computes today and monthly totals with budget remaining', () {
       final now = DateTime(2026, 12, 8, 12);
@@ -188,6 +229,44 @@ void main() {
         parsed.buildUniversalDeepLink(appId: 'tcb'),
         contains('dl.vietqr.io/pay'),
       );
+      expect(
+        SupportedBankApp.resolveForWallet('MoMo')?.supportsVietQrDeepLink,
+        isFalse,
+      );
+      expect(
+        SupportedBankApp.resolveForWallet('MoMo')?.scheme,
+        'momo://',
+      );
+      expect(
+        SupportedBankApp.resolveForWallet('ZaloPay')?.supportsVietQrDeepLink,
+        isFalse,
+      );
+      expect(
+        SupportedBankApp.resolveForWallet('Vietcombank')?.scheme,
+        'vietcombankmobile://',
+      );
+      expect(
+        SupportedBankApp.resolveForWallet('VietinBank')?.scheme,
+        'vietinbankipay://',
+      );
+      expect(
+        SupportedBankApp.resolveForWallet('MoMo')?.supportsQrImageShare,
+        isFalse,
+      );
+      expect(
+        SupportedBankApp.resolveForWallet('ZaloPay')?.supportsQrImageShare,
+        isTrue,
+      );
+    });
+
+    test('renders VietQR payload into PNG image bytes', () async {
+      const sample =
+          '00020101021238570010A00000072701270006970436011301234567890120208QRIBFTTA53037045405750005802VN62190815Thanh toan cafe6304ABCD';
+      final bytes = await VietQrImageGenerator.toPngBytes(sample, size: 128);
+      expect(bytes, isNotNull);
+      expect(bytes!.length, greaterThan(100));
+      // PNG signature: 89 50 4E 47
+      expect(bytes.sublist(0, 4), [0x89, 0x50, 0x4E, 0x47]);
     });
   });
 
@@ -215,6 +294,74 @@ void main() {
         const TransactionFilter(selectedYear: 2026, selectedMonth: 8),
       );
       expect(vm.state.filteredEntries, isEmpty);
+    });
+
+    test('clusters entries within 100m and computes net income minus expense',
+        () {
+      final now = DateTime(2026, 12, 11, 10);
+      final entries = [
+        CashEntry(
+          id: 'e1',
+          title: 'Thu',
+          amount: 500000,
+          type: CashEntryType.income,
+          category: 'Salary',
+          occurredAt: now,
+          latitude: 10.7769,
+          longitude: 106.7009,
+        ),
+        CashEntry(
+          id: 'e2',
+          title: 'Chi gần',
+          amount: 150000,
+          type: CashEntryType.expense,
+          category: 'Food',
+          occurredAt: now,
+          latitude: 10.7773, // ~45m away
+          longitude: 106.7011,
+        ),
+        CashEntry(
+          id: 'e3',
+          title: 'Chi xa',
+          amount: 80000,
+          type: CashEntryType.expense,
+          category: 'Transport',
+          occurredAt: now,
+          latitude: 10.7850, // >900m away
+          longitude: 106.7009,
+        ),
+      ];
+
+      final clusters = LocationClusterer.cluster(entries, radiusKm: 0.1);
+      expect(clusters, hasLength(2));
+      expect(clusters.first.count, 2);
+      expect(clusters.first.netAmount, 350000);
+      expect(clusters.last.count, 1);
+      expect(clusters.last.netAmount, -80000);
+    });
+
+    test('ReverseGeocoder formats Nominatim address and falls back to coords',
+        () {
+      final formatted = ReverseGeocoder.formatNominatimResponse(
+        {
+          'address': {
+            'house_number': '12',
+            'road': 'Lê Lợi',
+            'suburb': 'Phường Phú Hội',
+            'city': 'Huế',
+          },
+        },
+        16.4637,
+        107.5909,
+      );
+      expect(formatted, '12 Lê Lợi, Phường Phú Hội, Huế');
+
+      final fallback = ReverseGeocoder.formatNominatimResponse(
+        {},
+        16.46371,
+        107.59092,
+      );
+      expect(fallback, '16.46371, 107.59092');
     });
   });
 
@@ -297,19 +444,20 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('Tháng 12/2026'), findsOneWidget);
 
-      await tester.tap(find.text('Bản đồ'));
+      await tester.tap(find.byTooltip('Bản đồ chi tiêu'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('Bấm chấm để xem'), findsOneWidget);
+      expect(find.textContaining('Bấm ghim để xem'), findsOneWidget);
+      await tester.tap(find.byTooltip('Quay lại'));
+      await tester.pumpAndSettle();
 
       await tester.tap(find.text('Thống kê'));
       await tester.pumpAndSettle();
       expect(find.text('Tất cả ví'), findsOneWidget);
-      expect(find.text('Tỷ trọng chi tiêu theo danh mục'), findsOneWidget);
+      expect(find.text('Chi tiêu theo danh mục'), findsOneWidget);
 
       await tester.tap(find.text('Cài đặt'));
       await tester.pumpAndSettle();
       expect(find.text('Ví của tôi'), findsOneWidget);
-      expect(find.text('Giao diện'), findsOneWidget);
       await tester.scrollUntilVisible(
         find.text('Bảo mật & Quyền riêng tư'),
         200,
@@ -319,10 +467,10 @@ void main() {
 
       await tester.tap(find.text('Tổng quan'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Quét VietQR'));
+      await tester.tap(find.byTooltip('Quét VietQR'));
       await tester.pumpAndSettle();
       expect(find.text('Quét QR & Chuyển'), findsOneWidget);
-    });
+    }, variant: const TargetPlatformVariant({TargetPlatform.iOS}));
 
     testWidgets('BudgetManagerScreen and Category limit CRUD persist and display', (
       tester,
@@ -345,7 +493,7 @@ void main() {
       expect(find.textContaining('4.500.000'), findsOneWidget);
 
       // Navigate back and open Quản lý danh mục
-      await tester.tap(find.byIcon(Icons.arrow_back_rounded));
+      await tester.tap(find.byTooltip('Quay lại'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Quản lý danh mục'));
       await tester.pumpAndSettle();
@@ -359,7 +507,7 @@ void main() {
 
       expect(find.text('Cà phê'), findsOneWidget);
       expect(find.textContaining('600.000'), findsOneWidget);
-    });
+    }, variant: const TargetPlatformVariant({TargetPlatform.iOS}));
   });
 
   group('SettingsViewModel & updateEntry', () {
@@ -406,11 +554,350 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      for (final tab in ['Giao dịch', 'Lịch', 'Bản đồ', 'Thống kê', 'Cài đặt']) {
+      for (final tab in ['Giao dịch', 'Lịch', 'Thống kê', 'Cài đặt']) {
         await tester.tap(find.text(tab));
         await tester.pumpAndSettle();
-        expect(tester.takeException(), isNull);
+        expect(tester.takeException(), isNull, reason: 'Overflow on tab $tab');
       }
+    }, variant: const TargetPlatformVariant({TargetPlatform.iOS}));
+  });
+
+  group('Pending QR transaction flow', () {
+    test('creates pending QR entry and completes it with media', () async {
+      final repo = InMemoryCashEntryRepository(
+        storage: LocalCashStorageService(),
+      );
+      final budgetRepo = InMemoryBudgetRepository();
+      final vm = AutoSyncViewModel(
+        repository: repo,
+        budgetRepository: budgetRepo,
+      );
+      addTearDown(vm.dispose);
+
+      final pending = await vm.createPendingQrEntry(
+        title: 'Chuyển khoản VCB',
+        amount: 0,
+        walletName: 'Timo',
+        note: 'Chờ xác nhận · VCB 0000008400',
+      );
+      expect(pending.isPending, isTrue);
+
+      final afterCreateRes = await repo.fetchEntries();
+      final afterCreate = afterCreateRes.when(
+        ok: (v) => v,
+        err: (_) => <CashEntry>[],
+      );
+      final createdItem = afterCreate.firstWhere((e) => e.id == pending.id);
+      expect(createdItem.isPending, isTrue);
+
+      await vm.completePendingQrEntry(
+        pending,
+        amount: 120000,
+        type: CashEntryType.expense,
+        mediaPaths: const ['/tmp/receipt.jpg'],
+      );
+
+      final afterCompleteRes = await repo.fetchEntries();
+      final afterComplete = afterCompleteRes.when(
+        ok: (v) => v,
+        err: (_) => <CashEntry>[],
+      );
+      final completedItem = afterComplete.firstWhere((e) => e.id == pending.id);
+      expect(completedItem.isPending, isFalse);
+      expect(completedItem.amount, 120000);
+      expect(completedItem.photoPaths, ['/tmp/receipt.jpg']);
     });
   });
+
+  group('BankEmailParser', () {
+    test('parses Timo outgoing and MoMo incoming HTML emails', () {
+      final timoMail = RawBankEmail(
+        uid: '101',
+        from: 'Timo <no-reply@timo.vn>',
+        subject: '=?UTF-8?B?VGjDtG5nIGLDoW8gZ2lhbyBk4buLY2ggVGltbw==?=',
+        body:
+            '<html><body><p>Bạn vừa chuyển tiền thành công số tiền <b>250.000 VND</b> tới VCB.</p></body></html>',
+        receivedAt: DateTime(2026, 12, 12, 7, 30),
+      );
+      final parsedTimo = BankEmailParser.parse(timoMail);
+      expect(parsedTimo, isNotNull);
+      expect(parsedTimo!.bankName, 'Timo');
+      expect(parsedTimo.amount, 250000);
+      expect(parsedTimo.type, CashEntryType.expense);
+
+      final momoMail = RawBankEmail(
+        uid: '102',
+        from: 'MoMo <no-reply@momo.vn>',
+        subject: 'Bạn vừa nhận được tiền từ Nguyễn Văn A',
+        body: 'Bạn vừa nhận được +150.000đ vào ví MoMo.',
+        receivedAt: DateTime(2026, 12, 12, 7, 35),
+      );
+      final parsedMomo = BankEmailParser.parse(momoMail);
+      expect(parsedMomo, isNotNull);
+      expect(parsedMomo!.bankName, 'MoMo');
+      expect(parsedMomo.amount, 150000);
+      expect(parsedMomo.type, CashEntryType.income);
+    });
+
+    test('ignores non-transaction OTP emails', () {
+      final otpMail = RawBankEmail(
+        uid: '103',
+        from: 'no-reply@timo.vn',
+        subject: 'Mã xác thực OTP Timo',
+        body: 'Mã OTP của bạn là 123456. Không chia sẻ cho ai.',
+        receivedAt: DateTime(2026, 12, 12, 7, 40),
+      );
+      expect(BankEmailParser.parse(otpMail), isNull);
+    });
+
+    test('parses Gmail app push notification from com.google.android.gm', () {
+      final parsed = BankNotificationParser.parse(
+        packageOrSource: 'com.google.android.gm',
+        title: 'Timo · Thông báo biến động số dư',
+        body: 'Tài khoản vừa nhận được +300,000 VND',
+        requireKnownPackage: true,
+      );
+      expect(parsed, isNotNull);
+      expect(parsed!.bankName, 'Timo');
+      expect(parsed.amount, 300000);
+      expect(parsed.type, CashEntryType.income);
+    });
+
+    test('deduplicates same transaction across bank push, Gmail push, and IMAP',
+        () async {
+      final repo = InMemoryCashEntryRepository(
+        storage: LocalCashStorageService(),
+      );
+      final vm = AutoSyncViewModel(
+        repository: repo,
+        budgetRepository: InMemoryBudgetRepository(),
+      );
+      addTearDown(vm.dispose);
+
+      final beforeCount = (await repo.fetchEntries())
+          .when(ok: (v) => v.length, err: (_) => 0);
+
+      final baseTime = DateTime(2026, 12, 12, 8, 0, 0);
+      const tx = ParsedBankTransaction(
+        bankName: 'Timo',
+        amount: 250000,
+        type: CashEntryType.expense,
+        rawMessage: 'Chuyen khoan 250,000 VND Ref FIXTURE001',
+      );
+
+      final first = await vm.recordParsedTransaction(
+        tx,
+        source: CashEntrySource.bankNotification,
+        occurredAt: baseTime,
+      );
+      expect(first.wasDuplicate, isFalse);
+
+      // Gmail push arrives 10s later for the exact same transaction
+      final second = await vm.recordParsedTransaction(
+        tx,
+        source: CashEntrySource.bankNotification,
+        occurredAt: baseTime.add(const Duration(seconds: 10)),
+      );
+      expect(second.wasDuplicate, isTrue);
+
+      // IMAP / OAuth email synced 3 minutes later for the exact same transaction
+      final third = await vm.recordParsedTransaction(
+        tx,
+        source: CashEntrySource.gmail,
+        occurredAt: baseTime.add(const Duration(minutes: 3)),
+      );
+      expect(third.wasDuplicate, isTrue);
+
+      // A genuine separate transaction 30 minutes later is NOT a duplicate
+      final fourth = await vm.recordParsedTransaction(
+        const ParsedBankTransaction(
+          bankName: 'Timo', amount: 250000,
+          type: CashEntryType.expense, rawMessage: 'Chuyen khoan 250,000 VND Ref FIXTURE002',
+        ),
+        source: CashEntrySource.gmail,
+        occurredAt: baseTime.add(const Duration(minutes: 30)),
+      );
+      expect(fourth.wasDuplicate, isFalse);
+
+      final afterCount = (await repo.fetchEntries())
+          .when(ok: (v) => v.length, err: (_) => 0);
+      expect(afterCount, beforeCount + 2);
+
+      // Two separate VCB +5,000 VND notifications 3 minutes apart with
+      // different Ref IDs / balances must both be recorded (not deduplicated),
+      // and must preserve the exact transaction timestamps parsed from text.
+      final vcb1 = BankNotificationParser.parse(
+        packageOrSource: 'com.VCB',
+        title: 'Thông báo VCB',
+        body:
+            'Số dư TK VCB 0000008400 +5,000 VND lúc 12-12-2026 10:16:56. Số dư 193,528 VND. Ref 6346FIXTURE00001',
+      )!;
+      final vcb2 = BankNotificationParser.parse(
+        packageOrSource: 'com.VCB',
+        title: 'Thông báo VCB',
+        body:
+            'Số dư TK VCB 0000008400 +5,000 VND lúc 12-12-2026 10:19:47. Số dư 198,528 VND. Ref 6346FIXTURE00002',
+      )!;
+      final r1 = await vm.recordParsedTransaction(
+        vcb1,
+        source: CashEntrySource.bankNotification,
+        occurredAt: baseTime,
+      );
+      final r2 = await vm.recordParsedTransaction(
+        vcb2,
+        source: CashEntrySource.bankNotification,
+        occurredAt: baseTime.add(const Duration(minutes: 3)),
+      );
+      expect(r1.wasDuplicate, isFalse);
+      expect(r2.wasDuplicate, isFalse);
+      expect(r1.entry.occurredAt, DateTime.parse('2026-12-12T10:16:56+07:00').toLocal());
+      expect(r2.entry.occurredAt, DateTime.parse('2026-12-12T10:19:47+07:00').toLocal());
+    });
+
+    test('triggers local notification once per non-duplicate transaction',
+        () async {
+      final sent = <({String title, String body})>[];
+      final fakeBridge = _FakeNotificationBridge(
+        onNotify: (t, b) => sent.add((title: t, body: b)),
+      );
+      final repo = InMemoryCashEntryRepository(
+        storage: LocalCashStorageService(),
+      );
+      final vm = AutoSyncViewModel(
+        repository: repo,
+        budgetRepository: InMemoryBudgetRepository(),
+        notificationBridge: fakeBridge,
+      );
+      addTearDown(vm.dispose);
+
+      const tx = ParsedBankTransaction(
+        bankName: 'MoMo',
+        amount: 95000,
+        type: CashEntryType.income,
+        rawMessage: 'Nhan +95,000d Ref MOMOTEST01',
+      );
+      final t0 = DateTime(2026, 12, 12, 9, 0);
+      await vm.recordParsedTransaction(
+        tx,
+        source: CashEntrySource.gmail,
+        occurredAt: t0,
+      );
+      await vm.recordParsedTransaction(
+        tx,
+        source: CashEntrySource.bankNotification,
+        occurredAt: t0.add(const Duration(seconds: 20)),
+      );
+
+      expect(sent, hasLength(1));
+      expect(sent.first.title, contains('CashFlow'));
+      expect(sent.first.title, contains('+95.000'));
+      expect(sent.first.body, contains('MoMo'));
+    });
+
+    testWidgets('Permission review can close without changing permissions',
+        (tester) async {
+      var continued = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: PermissionChecklistScreen(
+            initialSnapshot: const PermissionChecklistSnapshot(
+              notificationAccess: true,
+              postNotification: false,
+              location: true,
+              camera: false,
+            ),
+            onContinue: () => continued++,
+          ),
+        ),
+      );
+      expect(find.text('2/4'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Đã cấp 2/4 quyền · Chạm từng mục để bật'),
+        100,
+      );
+      expect(
+        find.text('Đã cấp 2/4 quyền · Chạm từng mục để bật'),
+        findsOneWidget,
+      );
+      expect(find.text('Đóng'), findsOneWidget);
+      expect(find.text('Hoàn thành'), findsNothing);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: PermissionChecklistScreen(
+            initialSnapshot: const PermissionChecklistSnapshot(
+              notificationAccess: true,
+              postNotification: true,
+              location: true,
+              camera: true,
+            ),
+            onContinue: () => continued++,
+          ),
+        ),
+      );
+      await tester.scrollUntilVisible(find.text('4/4'), -100);
+      expect(find.text('4/4'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Đã cấp đủ 4 quyền'), 100);
+      expect(find.text('Đã cấp đủ 4 quyền'), findsOneWidget);
+      expect(find.text('Hoàn thành'), findsOneWidget);
+      await tester.tap(find.text('Hoàn thành'));
+      expect(continued, 1);
+    });
+
+    testWidgets('CashFlowSplashScreen animates and invokes onFinished',
+        (tester) async {
+      var finished = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: CashFlowSplashScreen(
+            duration: const Duration(milliseconds: 300),
+            onFinished: () => finished = true,
+          ),
+        ),
+      );
+      expect(find.text('CashFlow'), findsOneWidget);
+      expect(find.text('Quản lý thu chi & ví thông minh'), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(finished, isTrue);
+    });
+
+    test('TransactionFilter matches custom date range and amount range', () {
+      final filter = TransactionFilter(
+        startDate: DateTime(2026, 12, 10),
+        endDate: DateTime(2026, 12, 12),
+        minAmount: 10000,
+        maxAmount: 100000,
+      );
+      final inside = CashEntry(
+        id: '1',
+        title: 'Cafe',
+        amount: 45000,
+        type: CashEntryType.expense,
+        category: 'Food',
+        occurredAt: DateTime(2026, 12, 12, 23, 30),
+        walletName: 'Tiền mặt',
+      );
+      final outOfDate = inside.copyWith(occurredAt: DateTime(2026, 12, 13, 8));
+      final outOfAmount = inside.copyWith(amount: 150000);
+      expect(filter.matches(inside), isTrue);
+      expect(filter.matches(outOfDate), isFalse);
+      expect(filter.matches(outOfAmount), isFalse);
+      expect(filter.activeCount, 2);
+    });
+  });
+}
+
+class _FakeNotificationBridge extends BankNotificationBridge {
+  _FakeNotificationBridge({required this.onNotify});
+
+  final void Function(String title, String body) onNotify;
+
+  @override
+  Future<void> showLocalNotification({
+    required String title,
+    required String body,
+    String? entryId,
+  }) async {
+    onNotify(title, body);
+  }
 }

@@ -1,7 +1,18 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
+import 'package:cash_flow/core/theme/app_colors.dart';
 import 'package:cash_flow/core/theme/app_tokens.dart';
+import 'package:cash_flow/core/utils/currency_formatter.dart';
+import 'package:cash_flow/core/utils/location_clusterer.dart';
 
 /// Immutable marker descriptor for [CashFlowMapView].
 @immutable
@@ -12,7 +23,11 @@ class CashFlowMapMarker {
     required this.longitude,
     required this.title,
     this.count = 1,
+    this.signedAmount,
     this.snippet,
+    this.photoPath,
+    this.icon,
+    this.color,
     this.onTap,
   });
 
@@ -21,7 +36,11 @@ class CashFlowMapMarker {
   final double longitude;
   final String title;
   final int count;
+  final int? signedAmount;
   final String? snippet;
+  final String? photoPath;
+  final IconData? icon;
+  final Color? color;
   final VoidCallback? onTap;
 }
 
@@ -35,13 +54,23 @@ class CashFlowMapView extends StatefulWidget {
     this.interactive = true,
     this.borderRadius,
     this.overlayBadgeText,
+    this.enableClustering = false,
+    this.clusterRadiusKm = 0.1,
+    this.clusterExpandZoom = 15.5,
+    this.focusUserCity = false,
+    this.cityWideZoom = 12.2,
   });
 
   final List<CashFlowMapMarker> markers;
-  final double height;
+  final double? height;
   final bool interactive;
   final BorderRadius? borderRadius;
   final String? overlayBadgeText;
+  final bool enableClustering;
+  final double clusterRadiusKm;
+  final double clusterExpandZoom;
+  final bool focusUserCity;
+  final double cityWideZoom;
 
   @override
   State<CashFlowMapView> createState() => _CashFlowMapViewState();
@@ -50,79 +79,523 @@ class CashFlowMapView extends StatefulWidget {
 class _CashFlowMapViewState extends State<CashFlowMapView> {
   static const _libertyStyleUrl =
       'https://tiles.openfreemap.org/styles/liberty';
+  static final String _fallbackRasterStyleJson = jsonEncode({
+    'version': 8,
+    'sources': {
+      'carto-voyager': {
+        'type': 'raster',
+        'tiles': [
+          'https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png',
+          'https://b.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png',
+          'https://c.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png',
+        ],
+        'tileSize': 256,
+        'attribution': '© OpenStreetMap · © CARTO',
+      },
+    },
+    'layers': [
+      {
+        'id': 'carto-voyager-layer',
+        'type': 'raster',
+        'source': 'carto-voyager',
+        'minzoom': 0,
+        'maxzoom': 20,
+      },
+    ],
+  });
 
   MapLibreMapController? _controller;
   bool _styleLoaded = false;
+  bool _isDisposed = false;
+  bool _hasInitializedCamera = false;
+  String? _resolvedStyle;
+  late double _currentZoom;
+  LatLng? _userCityCenter;
+  List<CashFlowMapMarker> _renderedMarkers = const [];
+  List<CashFlowMapMarker>? _clusteredMarkers;
+  double? _clusterZoom;
+  bool _renderingMarkers = false;
+  bool _renderAgain = false;
+  bool _updateCameraNext = false;
 
   bool get _isWidgetTest =>
       WidgetsBinding.instance.runtimeType.toString().contains('Test');
 
+  bool get _shouldCluster =>
+      widget.enableClustering && _currentZoom < widget.clusterExpandZoom;
+
+  @override
+  void initState() {
+    super.initState();
+    _currentZoom = widget.focusUserCity
+        ? widget.cityWideZoom
+        : (widget.markers.length <= 1 ? 16.5 : 12.5);
+    if (!_isWidgetTest) {
+      _resolveMapStyle();
+      if (widget.focusUserCity) {
+        _resolveUserCityCenter();
+      }
+    }
+  }
+
+  Future<void> _resolveMapStyle() async {
+    var chosen = _fallbackRasterStyleJson;
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 3);
+    try {
+      final req = await client.headUrl(Uri.parse(_libertyStyleUrl));
+      final resp = await req.close().timeout(const Duration(seconds: 3));
+      if (resp.statusCode >= 200 && resp.statusCode < 300) {
+        chosen = _libertyStyleUrl;
+      }
+    } catch (_) {
+      // Fall back to Carto Voyager raster style JSON when OpenFreeMap is slow/blocked.
+    } finally {
+      client.close(force: true);
+    }
+    if (_isDisposed || !mounted) return;
+    setState(() => _resolvedStyle = chosen);
+  }
+
+  Future<void> _resolveUserCityCenter() async {
+    try {
+      final permission = await Geolocator.checkPermission();
+      if (permission != LocationPermission.whileInUse &&
+          permission != LocationPermission.always) {
+        return;
+      }
+      final pos =
+          await Geolocator.getLastKnownPosition() ??
+          await Geolocator.getCurrentPosition(
+            locationSettings: const LocationSettings(
+              accuracy: LocationAccuracy.low,
+              timeLimit: Duration(seconds: 4),
+            ),
+          );
+      if (_isDisposed || !mounted) return;
+      _userCityCenter = LatLng(pos.latitude, pos.longitude);
+      final controller = _controller;
+      if (controller != null && _styleLoaded) {
+        _hasInitializedCamera = true;
+        await controller.animateCamera(
+          CameraUpdate.newLatLngZoom(_userCityCenter!, widget.cityWideZoom),
+        );
+      } else if (mounted) {
+        setState(() {});
+      }
+    } catch (_) {
+      // Fall back to marker centroid or default city center.
+    }
+  }
+
   LatLng get _initialCenter {
+    if (_userCityCenter != null) return _userCityCenter!;
     if (widget.markers.isEmpty) {
       return const LatLng(10.7769, 106.7009);
     }
-    return LatLng(
-      widget.markers.first.latitude,
-      widget.markers.first.longitude,
-    );
+    final avgLat =
+        widget.markers.fold<double>(0, (s, m) => s + m.latitude) /
+        widget.markers.length;
+    final avgLng =
+        widget.markers.fold<double>(0, (s, m) => s + m.longitude) /
+        widget.markers.length;
+    return LatLng(avgLat, avgLng);
   }
 
-  Future<void> _syncMarkersAndCamera() async {
-    final controller = _controller;
-    if (controller == null || !_styleLoaded) return;
+  Future<Uint8List> _buildMarkerBytes(CashFlowMapMarker marker) async {
+    final fillColor = marker.color ?? const Color(0xFF1B4D3E);
+    final label = marker.snippet?.trim() ?? '';
+    final hasLabel = label.isNotEmpty;
 
-    await controller.clearCircles();
-    if (widget.markers.isNotEmpty) {
-      final haloOptions = widget.markers
-          .map(
-            (m) => CircleOptions(
-              geometry: LatLng(m.latitude, m.longitude),
-              circleRadius: 16,
-              circleColor: '#059669',
-              circleOpacity: 0.22,
-            ),
-          )
-          .toList();
-      await controller.addCircles(haloOptions);
+    const shadowPad = 12.0;
+    const avatarDiameter = 62.0;
+    const avatarRadius = avatarDiameter / 2;
+    const pillPad = 9.0;
+    const pillHeight = avatarDiameter + pillPad * 2;
+    const tailWidth = 22.0;
+    const tailHeight = 14.0;
 
-      final dotOptions = widget.markers
-          .map(
-            (m) => CircleOptions(
-              geometry: LatLng(m.latitude, m.longitude),
-              circleRadius: 8.5,
-              circleColor: '#059669',
-              circleStrokeWidth: 2.5,
-              circleStrokeColor: '#FFFFFF',
-            ),
-          )
-          .toList();
-      final dotData = widget.markers.map((m) => {'id': m.id}).toList();
-      await controller.addCircles(dotOptions, dotData);
+    TextPainter? labelPainter;
+    if (hasLabel) {
+      labelPainter = TextPainter(
+        textDirection: TextDirection.ltr,
+        maxLines: 1,
+        text: TextSpan(
+          text: label,
+          style: TextStyle(
+            fontSize: 30,
+            fontWeight: FontWeight.w800,
+            color: marker.count > 1 ? fillColor : const Color(0xFF141A18),
+            letterSpacing: -0.4,
+          ),
+        ),
+      )..layout();
     }
 
-    if (widget.markers.length > 1) {
-      final lats = widget.markers.map((m) => m.latitude);
-      final lngs = widget.markers.map((m) => m.longitude);
-      final bounds = LatLngBounds(
-        southwest: LatLng(lats.reduce(math.min), lngs.reduce(math.min)),
-        northeast: LatLng(lats.reduce(math.max), lngs.reduce(math.max)),
+    final pillWidth = hasLabel
+        ? pillPad + avatarDiameter + 10.0 + labelPainter!.width + 16.0
+        : pillHeight;
+    final canvasWidth = pillWidth + shadowPad * 2;
+    const canvasHeight = shadowPad + pillHeight + tailHeight + shadowPad;
+
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+
+    final pillRect = RRect.fromRectAndRadius(
+      Rect.fromLTWH(shadowPad, shadowPad, pillWidth, pillHeight),
+      const Radius.circular(pillHeight / 2),
+    );
+    final tipX = canvasWidth / 2;
+    const tipY = shadowPad + pillHeight + tailHeight;
+
+    final pinPath = Path()
+      ..addRRect(pillRect)
+      ..moveTo(tipX - tailWidth / 2, shadowPad + pillHeight - 2)
+      ..lineTo(tipX, tipY)
+      ..lineTo(tipX + tailWidth / 2, shadowPad + pillHeight - 2)
+      ..close();
+
+    // Soft ambient shadow
+    canvas.drawPath(
+      pinPath.shift(const Offset(0, 4)),
+      Paint()
+        ..color = const Color(0x44000000)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7),
+    );
+
+    // Crisp white pill + pointer
+    canvas.drawPath(pinPath, Paint()..color = Colors.white);
+
+    // Subtle colored border
+    canvas.drawPath(
+      pinPath,
+      Paint()
+        ..color = fillColor.withValues(alpha: 0.35)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.0,
+    );
+
+    const avatarCenter = Offset(
+      shadowPad + pillPad + avatarRadius,
+      shadowPad + pillHeight / 2,
+    );
+
+    ui.Image? photoImage;
+    final path = marker.photoPath;
+    if (path != null &&
+        !kIsWeb &&
+        !path.startsWith('receipt_') &&
+        File(path).existsSync()) {
+      try {
+        final raw = await File(path).readAsBytes();
+        final codec = await ui.instantiateImageCodec(
+          raw,
+          targetWidth: avatarDiameter.toInt() * 2,
+          targetHeight: avatarDiameter.toInt() * 2,
+        );
+        final frame = await codec.getNextFrame();
+        photoImage = frame.image;
+      } catch (_) {
+        photoImage = null;
+      }
+    }
+
+    if (photoImage != null) {
+      final clipPath = Path()
+        ..addOval(Rect.fromCircle(center: avatarCenter, radius: avatarRadius));
+      canvas.save();
+      canvas.clipPath(clipPath);
+      paintImage(
+        canvas: canvas,
+        rect: Rect.fromCircle(center: avatarCenter, radius: avatarRadius),
+        image: photoImage,
+        fit: BoxFit.cover,
       );
-      await controller.animateCamera(
-        CameraUpdate.newLatLngBounds(
-          bounds,
-          left: 48,
-          top: 64,
-          right: 48,
-          bottom: 48,
+      canvas.restore();
+      photoImage.dispose();
+
+      canvas.drawCircle(
+        avatarCenter,
+        avatarRadius,
+        Paint()
+          ..color = fillColor
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.5,
+      );
+    } else {
+      canvas.drawCircle(avatarCenter, avatarRadius, Paint()..color = fillColor);
+
+      if (marker.count > 1) {
+        final tp = TextPainter(
+          textDirection: TextDirection.ltr,
+          text: TextSpan(
+            text: '${marker.count}',
+            style: const TextStyle(
+              fontSize: 28,
+              fontWeight: FontWeight.w800,
+              color: Colors.white,
+            ),
+          ),
+        )..layout();
+        tp.paint(
+          canvas,
+          Offset(
+            avatarCenter.dx - tp.width / 2,
+            avatarCenter.dy - tp.height / 2,
+          ),
+        );
+      } else {
+        final effectiveIcon = marker.icon ?? LucideIcons.mapPin;
+        final tp = TextPainter(
+          textDirection: TextDirection.ltr,
+          text: TextSpan(
+            text: String.fromCharCode(effectiveIcon.codePoint),
+            style: TextStyle(
+              fontSize: 32,
+              fontFamily: effectiveIcon.fontFamily,
+              package: effectiveIcon.fontPackage,
+              color: Colors.white,
+            ),
+          ),
+        )..layout();
+        tp.paint(
+          canvas,
+          Offset(
+            avatarCenter.dx - tp.width / 2,
+            avatarCenter.dy - tp.height / 2,
+          ),
+        );
+      }
+    }
+
+    if (labelPainter != null) {
+      labelPainter.paint(
+        canvas,
+        Offset(
+          shadowPad + pillPad + avatarDiameter + 10.0,
+          shadowPad + (pillHeight - labelPainter.height) / 2,
         ),
       );
     }
+
+    final picture = recorder.endRecording();
+    final image = await picture.toImage(
+      canvasWidth.ceil(),
+      canvasHeight.ceil(),
+    );
+    final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
+    image.dispose();
+    return byteData!.buffer.asUint8List();
   }
 
-  void _handleCircleTap(Circle circle) {
-    final id = circle.data?['id'] as String?;
+  double _effectiveClusterRadiusKm(double zoom) {
+    final zoomDelta = (widget.clusterExpandZoom - zoom).clamp(0.0, 8.0);
+    return math.max(widget.clusterRadiusKm, 0.1 * math.pow(2, zoomDelta));
+  }
+
+  List<CashFlowMapMarker> _computeDisplayMarkers() {
+    if (!_shouldCluster || widget.markers.length <= 1) {
+      return widget.markers;
+    }
+    final zoomBucket = (_currentZoom * 2).floor() / 2;
+    final cached = _clusteredMarkers;
+    if (cached != null && _clusterZoom == zoomBucket) return cached;
+    final groups = LocationClusterer.groupNearby(
+      widget.markers,
+      (marker) => (marker.latitude, marker.longitude),
+      radiusKm: _effectiveClusterRadiusKm(zoomBucket),
+    );
+    final clustered = <CashFlowMapMarker>[];
+    for (final group in groups) {
+      final anchor = group.first;
+      if (group.length == 1) {
+        clustered.add(anchor);
+      } else {
+        final avgLat =
+            group.fold<double>(0, (s, m) => s + m.latitude) / group.length;
+        final avgLng = LocationClusterer.meanLongitude(
+          group.map((marker) => marker.longitude),
+        );
+        final showsMoney = group.any((marker) => marker.signedAmount != null);
+        final net = group.fold<int>(0, (s, m) => s + (m.signedAmount ?? 0));
+        final sign = net >= 0 ? '+' : '-';
+        final compact = CurrencyFormatter.formatCompactVnd(net.abs());
+        final clusterColor = net >= 0 ? AppColors.income : AppColors.expense;
+
+        clustered.add(
+          CashFlowMapMarker(
+            id: 'cluster-${group.map((m) => m.id).join("_")}',
+            latitude: avgLat,
+            longitude: avgLng,
+            title: '${group.length} giao dịch',
+            count: group.length,
+            signedAmount: showsMoney ? net : null,
+            snippet: showsMoney ? '$sign$compact' : null,
+            color: clusterColor,
+            onTap: () {
+              final controller = _controller;
+              if (controller != null && !_isDisposed) {
+                final targetZoom = math.min(
+                  18.0,
+                  math.max(_currentZoom + 2.0, widget.clusterExpandZoom + 0.3),
+                );
+                controller.animateCamera(
+                  CameraUpdate.newLatLngZoom(
+                    LatLng(avgLat, avgLng),
+                    targetZoom,
+                  ),
+                );
+              }
+            },
+          ),
+        );
+      }
+    }
+    _clusterZoom = zoomBucket;
+    return _clusteredMarkers = clustered;
+  }
+
+  Future<void> _syncMarkersAndCamera({bool updateCamera = true}) async {
+    _renderAgain = true;
+    _updateCameraNext |= updateCamera;
+    if (_renderingMarkers) return;
+    _renderingMarkers = true;
+    try {
+      while (_renderAgain && !_isDisposed && mounted) {
+        _renderAgain = false;
+        final shouldUpdateCamera = _updateCameraNext;
+        _updateCameraNext = false;
+        await _renderMarkers(updateCamera: shouldUpdateCamera);
+      }
+    } on Exception {
+      _renderedMarkers = const [];
+    } finally {
+      _renderingMarkers = false;
+    }
+  }
+
+  Future<void> _renderMarkers({required bool updateCamera}) async {
+    final controller = _controller;
+    if (controller == null || !_styleLoaded || _isDisposed || !mounted) return;
+
+    final allMarkers = _computeDisplayMarkers();
+    final displayMarkers =
+        _hasInitializedCamera &&
+            widget.enableClustering &&
+            allMarkers.length > 20
+        ? _markersInRegion(allMarkers, await controller.getVisibleRegion())
+        : allMarkers;
+    if (_isDisposed || !mounted) return;
+
+    if (!_markersEqual(_renderedMarkers, displayMarkers)) {
+      await controller.clearSymbols();
+      await controller.clearCircles();
+      if (_isDisposed || !mounted) return;
+      final symbolOptions = <SymbolOptions>[];
+      final symbolData = <Map<String, dynamic>>[];
+
+      for (var i = 0; i < displayMarkers.length; i++) {
+        final m = displayMarkers[i];
+        final imageName =
+            'cashflow-pin-v3-${m.id}-${m.count}-${m.snippet ?? ''}-${m.photoPath ?? m.icon?.codePoint ?? 0}-${m.color?.toARGB32() ?? 0}';
+        final bytes = await _buildMarkerBytes(m);
+        if (_isDisposed || !mounted) return;
+
+        await controller.addImage(imageName, bytes);
+        if (_isDisposed || !mounted) return;
+
+        symbolOptions.add(
+          SymbolOptions(
+            geometry: LatLng(m.latitude, m.longitude),
+            iconImage: imageName,
+            iconSize: 0.92,
+            iconAnchor: 'bottom',
+          ),
+        );
+        symbolData.add({'id': m.id});
+      }
+
+      await controller.setSymbolIconAllowOverlap(true);
+      await controller.setSymbolIconIgnorePlacement(true);
+      if (symbolOptions.isNotEmpty) {
+        await controller.addSymbols(symbolOptions, symbolData);
+      }
+      if (_isDisposed || !mounted) return;
+    }
+
+    _renderedMarkers = displayMarkers;
+
+    if (updateCamera && !_hasInitializedCamera) {
+      _hasInitializedCamera = true;
+      if (widget.focusUserCity) {
+        await controller.animateCamera(
+          CameraUpdate.newLatLngZoom(_initialCenter, widget.cityWideZoom),
+        );
+      } else if (widget.markers.length > 1) {
+        final lats = widget.markers.map((m) => m.latitude);
+        final lngs = widget.markers.map((m) => m.longitude);
+        final bounds = LatLngBounds(
+          southwest: LatLng(lats.reduce(math.min), lngs.reduce(math.min)),
+          northeast: LatLng(lats.reduce(math.max), lngs.reduce(math.max)),
+        );
+        await controller.animateCamera(
+          CameraUpdate.newLatLngBounds(
+            bounds,
+            left: 48,
+            top: 64,
+            right: 48,
+            bottom: 48,
+          ),
+        );
+      }
+    }
+  }
+
+  List<CashFlowMapMarker> _markersInRegion(
+    List<CashFlowMapMarker> markers,
+    LatLngBounds bounds,
+  ) {
+    final south = bounds.southwest.latitude;
+    final north = bounds.northeast.latitude;
+    final latMargin = (north - south).abs() * 0.15;
+    final west = bounds.southwest.longitude;
+    final east = bounds.northeast.longitude;
+    final span = east - west >= 360 ? 360.0 : (east - west) % 360;
+    final lonMargin = span * 0.15;
+    return markers
+        .where(
+          (marker) =>
+              marker.latitude >= south - latMargin &&
+              marker.latitude <= north + latMargin &&
+              ((marker.longitude - west + lonMargin) % 360 <=
+                  span + 2 * lonMargin),
+        )
+        .toList(growable: false);
+  }
+
+  bool _markersEqual(List<CashFlowMapMarker> a, List<CashFlowMapMarker> b) {
+    if (identical(a, b)) return true;
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i].id != b[i].id ||
+          a[i].latitude != b[i].latitude ||
+          a[i].longitude != b[i].longitude ||
+          a[i].title != b[i].title ||
+          a[i].count != b[i].count ||
+          a[i].signedAmount != b[i].signedAmount ||
+          a[i].snippet != b[i].snippet ||
+          a[i].photoPath != b[i].photoPath ||
+          a[i].color != b[i].color ||
+          a[i].icon != b[i].icon) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  void _handleSymbolTap(Symbol symbol) {
+    final id = symbol.data?['id'] as String?;
     if (id == null) return;
-    for (final m in widget.markers) {
+    for (final m in _renderedMarkers) {
       if (m.id == id) {
         m.onTap?.call();
         break;
@@ -130,17 +603,30 @@ class _CashFlowMapViewState extends State<CashFlowMapView> {
     }
   }
 
+  void _handleCameraIdle() {
+    if (!widget.enableClustering || _isDisposed || !mounted) return;
+    final zoom = _controller?.cameraPosition?.zoom;
+    if (zoom == null) return;
+    _currentZoom = zoom;
+    unawaited(_syncMarkersAndCamera(updateCamera: false));
+  }
+
   @override
   void didUpdateWidget(covariant CashFlowMapView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.markers != widget.markers) {
-      _syncMarkersAndCamera();
+    if (!identical(oldWidget.markers, widget.markers) ||
+        oldWidget.enableClustering != widget.enableClustering ||
+        oldWidget.clusterRadiusKm != widget.clusterRadiusKm ||
+        oldWidget.clusterExpandZoom != widget.clusterExpandZoom) {
+      _clusteredMarkers = null;
+      unawaited(_syncMarkersAndCamera());
     }
   }
 
   @override
   void dispose() {
-    _controller?.onCircleTapped.remove(_handleCircleTap);
+    _isDisposed = true;
+    _controller?.onSymbolTapped.remove(_handleSymbolTap);
     super.dispose();
   }
 
@@ -149,80 +635,106 @@ class _CashFlowMapViewState extends State<CashFlowMapView> {
     final scheme = Theme.of(context).colorScheme;
     final radius = widget.borderRadius ?? BorderRadius.circular(AppRadius.lg);
 
-    return ClipRRect(
-      borderRadius: radius,
-      child: SizedBox(
-        height: widget.height,
-        width: double.infinity,
-        child: Stack(
-          children: [
-            Positioned.fill(
-              child: _isWidgetTest
-                  ? _MapTestPlaceholder(markers: widget.markers)
-                  : MapLibreMap(
-                      styleString: _libertyStyleUrl,
-                      initialCameraPosition: CameraPosition(
-                        target: _initialCenter,
-                        zoom: widget.markers.length <= 1 ? 16.5 : 12.5,
-                      ),
-                      minMaxZoomPreference: const MinMaxZoomPreference(
-                        3.0,
-                        19.0,
-                      ),
-                      compassEnabled: false,
-                      rotateGesturesEnabled: false,
-                      tiltGesturesEnabled: false,
-                      scrollGesturesEnabled: widget.interactive,
-                      zoomGesturesEnabled: widget.interactive,
-                      doubleClickZoomEnabled: widget.interactive,
-                      myLocationEnabled: false,
-                      attributionButtonPosition:
-                          AttributionButtonPosition.bottomRight,
-                      onMapCreated: (controller) {
-                        _controller = controller;
-                        controller.onCircleTapped.add(_handleCircleTap);
-                      },
-                      onStyleLoadedCallback: () {
-                        _styleLoaded = true;
-                        _syncMarkersAndCamera();
-                      },
-                    ),
-            ),
-            if (widget.overlayBadgeText != null)
-              Positioned(
-                left: AppSpacing.sm,
-                top: AppSpacing.sm,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.xs,
-                    vertical: AppSpacing.xxs,
-                  ),
-                  decoration: BoxDecoration(
-                    color: scheme.surface.withValues(alpha: 0.92),
-                    borderRadius: AppRadius.chip,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.map_rounded,
-                        size: 13,
-                        color: scheme.primary,
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        widget.overlayBadgeText!,
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          fontWeight: FontWeight.w600,
+    final mapStack = Stack(
+      children: [
+        Positioned.fill(
+          child: _isWidgetTest
+              ? _MapTestPlaceholder(markers: widget.markers)
+              : (_resolvedStyle == null
+                    ? ColoredBox(
+                        color: AppColors.softSurfaceFor(context),
+                        child: const Center(
+                          child: SizedBox(
+                            width: 22,
+                            height: 22,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          ),
                         ),
+                      )
+                    : MapLibreMap(
+                        styleString: _resolvedStyle!,
+                        trackCameraPosition: true,
+                        initialCameraPosition: CameraPosition(
+                          target: _initialCenter,
+                          zoom: _currentZoom,
+                        ),
+                        minMaxZoomPreference: const MinMaxZoomPreference(
+                          3.0,
+                          19.0,
+                        ),
+                        compassEnabled: false,
+                        rotateGesturesEnabled: false,
+                        tiltGesturesEnabled: false,
+                        scrollGesturesEnabled: widget.interactive,
+                        zoomGesturesEnabled: widget.interactive,
+                        doubleClickZoomEnabled: widget.interactive,
+                        myLocationEnabled: widget.focusUserCity,
+                        attributionButtonPosition:
+                            AttributionButtonPosition.bottomRight,
+                        onMapCreated: (controller) {
+                          if (_isDisposed || !mounted) return;
+                          _controller = controller;
+                          controller.onSymbolTapped.add(_handleSymbolTap);
+                        },
+                        onCameraIdle: _handleCameraIdle,
+                        onStyleLoadedCallback: () {
+                          if (_isDisposed || !mounted) return;
+                          _styleLoaded = true;
+                          _renderedMarkers = const [];
+                          _syncMarkersAndCamera();
+                        },
+                      )),
+        ),
+        if (widget.overlayBadgeText != null)
+          Positioned(
+            left: AppSpacing.sm,
+            right: AppSpacing.sm,
+            top: AppSpacing.sm,
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.xs,
+                  vertical: AppSpacing.xxs,
+                ),
+                decoration: BoxDecoration(
+                  color: scheme.surface.withValues(alpha: 0.92),
+                  borderRadius: AppRadius.chip,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(LucideIcons.mapPin, size: 13, color: scheme.primary),
+                    const SizedBox(width: 4),
+                    Flexible(
+                      child: Text(
+                        widget.overlayBadgeText!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.labelSmall
+                            ?.copyWith(fontWeight: FontWeight.w600),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
-          ],
-        ),
-      ),
+            ),
+          ),
+      ],
+    );
+
+    return ClipRRect(
+      borderRadius: radius,
+      child: widget.height != null
+          ? SizedBox(
+              height: widget.height,
+              width: double.infinity,
+              child: mapStack,
+            )
+          : ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 120),
+              child: SizedBox(width: double.infinity, child: mapStack),
+            ),
     );
   }
 }
@@ -235,26 +747,38 @@ class _MapTestPlaceholder extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Container(
-      color: scheme.surfaceContainer,
-      alignment: Alignment.center,
-      child: Wrap(
-        spacing: AppSpacing.xs,
-        runSpacing: AppSpacing.xs,
-        alignment: WrapAlignment.center,
-        children: markers
-            .map(
-              (m) => ActionChip(
-                avatar: Icon(
-                  Icons.location_on_rounded,
-                  size: 16,
-                  color: scheme.primary,
-                ),
-                label: Text(m.title),
-                onPressed: m.onTap,
-              ),
-            )
-            .toList(),
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHighest.withValues(alpha: 0.45),
+      ),
+      child: Center(
+        child: Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          alignment: WrapAlignment.center,
+          children: markers.isEmpty
+              ? [Icon(LucideIcons.mapPin, size: 28, color: scheme.primary)]
+              : markers
+                    .map(
+                      (m) => FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: ActionChip(
+                          avatar: Icon(
+                            m.icon ?? LucideIcons.mapPin,
+                            size: 14,
+                            color: m.color ?? scheme.primary,
+                          ),
+                          label: Text(
+                            m.count > 1 ? '${m.title} (${m.count})' : m.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          onPressed: m.onTap,
+                        ),
+                      ),
+                    )
+                    .toList(),
+        ),
       ),
     );
   }

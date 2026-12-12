@@ -8,7 +8,7 @@ enum TransactionsViewMode { list, calendar, map }
 
 @immutable
 class TransactionsState {
-  const TransactionsState({
+  TransactionsState({
     this.allEntries = const [],
     this.filter = const TransactionFilter(),
     this.mode = TransactionsViewMode.list,
@@ -31,27 +31,34 @@ class TransactionsState {
   final String? errorMessage;
 
   DateTime get focusedMonth =>
-      focusedMonthOverride ?? DateTime(DateTime.now().year, DateTime.now().month);
+      focusedMonthOverride ??
+      DateTime(DateTime.now().year, DateTime.now().month);
 
-  List<CashEntry> get filteredEntries => allEntries.where((e) {
-    if (!filter.matches(e)) return false;
-    if (monthFilterEnabled) {
-      return e.occurredAt.year == focusedMonth.year &&
-          e.occurredAt.month == focusedMonth.month;
-    }
-    return true;
-  }).toList(growable: false);
+  late final List<CashEntry> filteredEntries = allEntries
+      .where((e) {
+        if (!filter.matches(e)) return false;
+        if (monthFilterEnabled) {
+          return e.occurredAt.year == focusedMonth.year &&
+              e.occurredAt.month == focusedMonth.month;
+        }
+        return true;
+      })
+      .toList(growable: false);
 
-  List<CashEntry> get monthEntries => allEntries.where((e) {
-    if (!filter.matches(e)) return false;
-    return e.occurredAt.year == focusedMonth.year &&
-        e.occurredAt.month == focusedMonth.month;
-  }).toList(growable: false);
+  late final List<CashEntry> monthEntries = allEntries
+      .where((e) {
+        if (!filter.matches(e)) return false;
+        return e.occurredAt.year == focusedMonth.year &&
+            e.occurredAt.month == focusedMonth.month;
+      })
+      .toList(growable: false);
 
   List<LocationCluster> get clusters =>
       LocationClusterer.cluster(filteredEntries, radiusKm: clusterRadiusKm);
 
-  Map<DateTime, List<CashEntry>> get groupedByDay {
+  late final Map<DateTime, List<CashEntry>> groupedByDay = _groupByDay();
+
+  Map<DateTime, List<CashEntry>> _groupByDay() {
     final map = <DateTime, List<CashEntry>>{};
     for (final entry in filteredEntries) {
       final day = DateTime(
@@ -108,20 +115,29 @@ class TransactionsViewModel extends ChangeNotifier {
 
   final CashEntryRepository _repository;
 
-  TransactionsState _state = TransactionsState(
-    focusedMonth: DateTime(2026, 12),
-    selectedDay: DateTime(2026, 12, 8),
-  );
+  TransactionsState _state = TransactionsState(selectedDay: DateTime.now());
   TransactionsState get state => _state;
 
   Future<void> load() async {
-    _emit(_state.copyWith(isLoading: true, clearError: true));
+    if (_state.allEntries.isEmpty) {
+      _emit(_state.copyWith(isLoading: true, clearError: true));
+    }
     final result = await _repository.fetchEntries();
     result.when(
-      ok: (entries) =>
-          _emit(_state.copyWith(allEntries: entries, isLoading: false)),
-      err: (err) =>
-          _emit(_state.copyWith(isLoading: false, errorMessage: err.toString())),
+      ok: (entries) {
+        if (!identical(_state.allEntries, entries) || _state.isLoading) {
+          _emit(
+            _state.copyWith(
+              allEntries: entries,
+              isLoading: false,
+              clearError: true,
+            ),
+          );
+        }
+      },
+      err: (err) => _emit(
+        _state.copyWith(isLoading: false, errorMessage: err.toString()),
+      ),
     );
   }
 
@@ -142,10 +158,20 @@ class TransactionsViewModel extends ChangeNotifier {
   }
 
   Future<void> deleteEntry(String id) async {
+    _emit(
+      _state.copyWith(
+        allEntries: _state.allEntries
+            .where((e) => e.id != id)
+            .toList(growable: false),
+      ),
+    );
     final result = await _repository.deleteEntry(id);
     await result.when(
       ok: (_) => load(),
-      err: (err) async => _emit(_state.copyWith(errorMessage: err.toString())),
+      err: (err) async {
+        _emit(_state.copyWith(errorMessage: err.toString()));
+        await load();
+      },
     );
   }
 
@@ -185,13 +211,21 @@ class TransactionsViewModel extends ChangeNotifier {
     );
   }
 
-  void clearMonthFilter() =>
-      _emit(_state.copyWith(monthFilterEnabled: false));
+  void clearMonthFilter() => _emit(_state.copyWith(monthFilterEnabled: false));
 
   void setClusterRadius(double radiusKm) =>
       _emit(_state.copyWith(clusterRadiusKm: radiusKm));
 
+  bool _disposed = false;
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+
   void _emit(TransactionsState next) {
+    if (_disposed) return;
     _state = next;
     notifyListeners();
   }

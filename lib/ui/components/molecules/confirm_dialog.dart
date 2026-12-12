@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:cash_flow/core/theme/app_colors.dart';
+import 'package:cash_flow/ui/components/molecules/app_dialog.dart';
 
-/// Shows a clean confirmation dialog before performing a destructive action.
+/// Shows a custom Editorial Ledger confirmation dialog before an action.
 Future<bool> showConfirmDialog(
   BuildContext context, {
   required String title,
@@ -12,23 +14,28 @@ Future<bool> showConfirmDialog(
 }) async {
   final result = await showDialog<bool>(
     context: context,
-    builder: (ctx) => AlertDialog(
-      title: Text(title),
-      content: Text(message),
+    builder: (ctx) => AppDialog(
+      title: title,
+      icon: isDestructive ? LucideIcons.trash2 : LucideIcons.circleAlert,
+      iconColor: isDestructive
+          ? AppColors.expenseFor(ctx)
+          : Theme.of(ctx).colorScheme.primary,
+      content: Text(
+        message,
+        style: Theme.of(ctx).textTheme.bodyMedium?.copyWith(
+              color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+            ),
+      ),
       actions: [
-        TextButton(
+        AppDialogAction(
+          label: cancelLabel,
           onPressed: () => Navigator.of(ctx).pop(false),
-          child: Text(cancelLabel),
         ),
-        FilledButton(
-          style: isDestructive
-              ? FilledButton.styleFrom(
-                  backgroundColor: AppColors.expenseFor(ctx),
-                  foregroundColor: Colors.white,
-                )
-              : null,
+        AppDialogAction(
+          label: confirmLabel,
+          isPrimary: !isDestructive,
+          isDestructive: isDestructive,
           onPressed: () => Navigator.of(ctx).pop(true),
-          child: Text(confirmLabel),
         ),
       ],
     ),

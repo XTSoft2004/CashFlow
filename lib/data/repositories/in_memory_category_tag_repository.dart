@@ -79,30 +79,6 @@ class InMemoryCategoryTagRepository extends ChangeNotifier
       iconKey: 'banknote',
       colorValue: 0xFF0D9488,
     ),
-    WalletItem(
-      id: 'wallet-vcb',
-      name: 'Vietcombank',
-      iconKey: 'creditCard',
-      colorValue: 0xFF059669,
-    ),
-    WalletItem(
-      id: 'wallet-tcb',
-      name: 'Techcombank',
-      iconKey: 'creditCard',
-      colorValue: 0xFFDC2626,
-    ),
-    WalletItem(
-      id: 'wallet-mb',
-      name: 'MB Bank',
-      iconKey: 'creditCard',
-      colorValue: 0xFF0284C7,
-    ),
-    WalletItem(
-      id: 'wallet-momo',
-      name: 'MoMo',
-      iconKey: 'smartphone',
-      colorValue: 0xFFDB2777,
-    ),
   ];
 
   final List<CategoryItem> _categories;

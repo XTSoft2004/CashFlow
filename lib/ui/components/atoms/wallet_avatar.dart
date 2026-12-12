@@ -29,6 +29,8 @@ class WalletAvatar extends StatelessWidget {
       size <= 24 ? AppRadius.sm - 2 : AppRadius.sm,
     );
 
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final decodedHeight = (size * dpr).round().clamp(24, 160);
     if (logoPath != null) {
       return Container(
         width: size * 1.65,
@@ -45,6 +47,7 @@ class WalletAvatar extends StatelessWidget {
         child: Image.asset(
           logoPath,
           fit: BoxFit.contain,
+          cacheHeight: decodedHeight,
           errorBuilder: (_, _, _) => Icon(
             AppIconCatalog.iconFor(iconKey),
             color: effectiveColor,
@@ -54,22 +57,35 @@ class WalletAvatar extends StatelessWidget {
       );
     }
 
+    final iconAsset = AppIconCatalog.assetFor(iconKey);
     return Container(
       width: size,
       height: size,
+      padding: EdgeInsets.all(size <= 24 ? 3 : 5),
       decoration: BoxDecoration(
-        color: effectiveColor.withValues(alpha: 0.14),
+        color: effectiveColor.withValues(alpha: 0.12),
         borderRadius: borderRadius,
         border: Border.all(
           color: effectiveColor.withValues(alpha: 0.25),
         ),
         boxShadow: AppShadows.subtle(isLight),
       ),
-      child: Icon(
-        AppIconCatalog.iconFor(iconKey),
-        color: effectiveColor,
-        size: size * 0.56,
-      ),
+      child: iconAsset != null
+          ? Image.asset(
+              iconAsset,
+              fit: BoxFit.contain,
+              cacheHeight: decodedHeight,
+              errorBuilder: (_, _, _) => Icon(
+                AppIconCatalog.iconFor(iconKey),
+                color: effectiveColor,
+                size: size * 0.56,
+              ),
+            )
+          : Icon(
+              AppIconCatalog.iconFor(iconKey),
+              color: effectiveColor,
+              size: size * 0.56,
+            ),
     );
   }
 }

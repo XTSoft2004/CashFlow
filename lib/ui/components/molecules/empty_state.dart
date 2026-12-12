@@ -10,12 +10,14 @@ class EmptyState extends StatelessWidget {
     required this.title,
     this.subtitle,
     this.action,
+    this.imageAsset,
   });
 
   final IconData icon;
   final String title;
   final String? subtitle;
   final Widget? action;
+  final String? imageAsset;
 
   @override
   Widget build(BuildContext context) {
@@ -23,20 +25,37 @@ class EmptyState extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
 
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: AppSpacing.pagePadding,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              width: 64,
-              height: 64,
-              decoration: BoxDecoration(
-                color: scheme.primary.withValues(alpha: 0.10),
-                shape: BoxShape.circle,
+            if (imageAsset != null)
+              Container(
+                width: 72,
+                height: 72,
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: scheme.primary.withValues(alpha: 0.08),
+                  shape: BoxShape.circle,
+                ),
+                child: Image.asset(
+                  imageAsset!,
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, _, _) =>
+                      Icon(icon, size: 30, color: scheme.primary),
+                ),
+              )
+            else
+              Container(
+                width: 64,
+                height: 64,
+                decoration: BoxDecoration(
+                  color: scheme.primary.withValues(alpha: 0.10),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(icon, size: 30, color: scheme.primary),
               ),
-              child: Icon(icon, size: 30, color: scheme.primary),
-            ),
             const AppGap.md(),
             Text(
               title,

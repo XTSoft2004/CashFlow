@@ -24,6 +24,12 @@
 	<string>????</string>
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
+	<key>NSCameraUsageDescription</key>
+	<string>CashFlow dùng camera khi bạn quét VietQR hoặc chụp ảnh biên lai.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>CashFlow mở ảnh bạn chọn để đọc mã VietQR hoặc đính kèm biên lai.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>CashFlow dùng vị trí khi bạn yêu cầu gắn địa điểm vào giao dịch.</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>

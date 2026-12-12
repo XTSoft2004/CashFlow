@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:cash_flow/core/theme/app_colors.dart';
 import 'package:cash_flow/core/theme/app_tokens.dart';
 import 'package:cash_flow/core/utils/currency_formatter.dart';
@@ -6,11 +7,12 @@ import 'package:cash_flow/domain/models/cash_entry.dart';
 import 'package:cash_flow/domain/repositories/category_tag_repository.dart';
 import 'package:cash_flow/ui/components/atoms/app_badge.dart';
 import 'package:cash_flow/ui/components/atoms/app_gap.dart';
-import 'package:cash_flow/ui/components/molecules/app_card.dart';
+import 'package:cash_flow/ui/components/molecules/app_segmented_control.dart';
 import 'package:cash_flow/ui/components/molecules/empty_state.dart';
 import 'package:cash_flow/ui/components/organisms/cashflow_header.dart';
 import 'package:cash_flow/ui/features/dashboard/views/widgets/cash_entry_list_item.dart';
 import 'package:cash_flow/ui/features/transactions/view_models/transactions_view_model.dart';
+import 'package:cash_flow/ui/features/transactions/views/transactions_map_screen.dart';
 import 'package:cash_flow/ui/features/transactions/views/widgets/add_transaction_sheet.dart';
 import 'package:cash_flow/ui/features/transactions/views/widgets/transaction_calendar_view.dart';
 import 'package:cash_flow/ui/features/transactions/views/widgets/transaction_detail_sheet.dart';
@@ -43,51 +45,58 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: false,
-      builder: (_) => TransactionFilterSheet(
-        initialFilter: widget.viewModel.state.filter,
-        categoryTagRepository: widget.categoryTagRepository,
-        onApply: widget.viewModel.updateFilter,
+      sheetAnimationStyle: const AnimationStyle(
+        duration: Duration(milliseconds: 280),
+        reverseDuration: Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+        reverseCurve: Curves.easeInCubic,
+      ),
+      builder: (_) => RepaintBoundary(
+        child: TransactionFilterSheet(
+          initialFilter: widget.viewModel.state.filter,
+          categoryTagRepository: widget.categoryTagRepository,
+          onApply: widget.viewModel.updateFilter,
+        ),
       ),
     );
   }
 
-  void _openAddSheet() {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: false,
-      builder: (_) => AddTransactionSheet(
-        onSave: widget.viewModel.addEntry,
-        categoryTagRepository: widget.categoryTagRepository,
+  void _openMapScreen() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => TransactionsMapScreen(
+          viewModel: widget.viewModel,
+          categoryTagRepository: widget.categoryTagRepository,
+        ),
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final borderColor = AppColors.borderFor(context);
+
     return Scaffold(
       appBar: CashFlowHeader(
         title: 'Giao dịch',
-        subtitle: 'Nhật ký thu chi theo ngày & lịch',
+        subtitle: 'Xem theo ngày hoặc lịch',
         actions: [
+          CashFlowHeaderAction(
+            icon: LucideIcons.mapPin,
+            tooltip: 'Bản đồ chi tiêu',
+            onPressed: _openMapScreen,
+          ),
           ListenableBuilder(
             listenable: widget.viewModel,
             builder: (context, _) {
               final count = widget.viewModel.state.filter.activeCount;
               return CashFlowHeaderAction(
-                icon: Icons.filter_list_rounded,
+                icon: LucideIcons.slidersHorizontal,
                 tooltip: 'Bộ lọc',
                 badgeCount: count,
                 onPressed: _openFilterSheet,
               );
             },
-          ),
-          CashFlowHeaderAction(
-            icon: Icons.add_rounded,
-            tooltip: 'Thêm giao dịch',
-            highlighted: true,
-            onPressed: _openAddSheet,
           ),
         ],
       ),
@@ -103,66 +112,71 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
               ? state.monthEntries
               : state.filteredEntries;
           final totalIncome = entries
-              .where((e) => e.type == CashEntryType.income)
+              .where((e) => !e.isPending && e.type == CashEntryType.income)
               .fold<int>(0, (s, e) => s + e.amount);
           final totalExpense = entries
-              .where((e) => e.type == CashEntryType.expense)
+              .where((e) => !e.isPending && e.type == CashEntryType.expense)
               .fold<int>(0, (s, e) => s + e.amount);
 
           return Column(
             children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.md,
-                  AppSpacing.xs,
-                  AppSpacing.md,
-                  AppSpacing.xs,
+                  AppSpacing.sm,
+                  AppSpacing.sm,
+                  AppSpacing.sm,
+                  0,
                 ),
                 child: Column(
                   children: [
-                    _TransactionsModeSwitcher(
+                    AppSegmentedControl<TransactionsViewMode>(
                       selected: activeMode,
                       onChanged: widget.viewModel.setMode,
+                      options: const [
+                        AppSegmentOption(
+                          value: TransactionsViewMode.list,
+                          label: 'Theo ngày',
+                          icon: LucideIcons.list,
+                        ),
+                        AppSegmentOption(
+                          value: TransactionsViewMode.calendar,
+                          label: 'Lịch',
+                          icon: LucideIcons.calendar,
+                        ),
+                      ],
                     ),
                     const AppGap.xs(),
-                    AppCard(
+                    Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.xs,
                         vertical: AppSpacing.xs + 2,
+                      ),
+                      decoration: BoxDecoration(
+                        border: Border(bottom: BorderSide(color: borderColor)),
                       ),
                       child: IntrinsicHeight(
                         child: Row(
                           children: [
                             Expanded(
                               child: _CompactSummaryCell(
-                                icon: Icons.south_west_rounded,
                                 label: 'Thu',
                                 value:
                                     '+${CurrencyFormatter.formatVnd(totalIncome)}',
                                 color: AppColors.incomeFor(context),
                               ),
                             ),
-                            VerticalDivider(
-                              width: 1,
-                              color: Theme.of(context).dividerTheme.color,
-                            ),
+                            VerticalDivider(width: 1, color: borderColor),
                             Expanded(
                               child: _CompactSummaryCell(
-                                icon: Icons.north_east_rounded,
                                 label: 'Chi',
                                 value:
                                     '-${CurrencyFormatter.formatVnd(totalExpense)}',
                                 color: AppColors.expenseFor(context),
                               ),
                             ),
-                            VerticalDivider(
-                              width: 1,
-                              color: Theme.of(context).dividerTheme.color,
-                            ),
+                            VerticalDivider(width: 1, color: borderColor),
                             Expanded(
                               child: _CompactSummaryCell(
-                                icon: Icons.receipt_long_rounded,
-                                label: 'Số GD',
+                                label: 'Giao dịch',
                                 value: '${entries.length}',
                                 color: Theme.of(context).colorScheme.onSurface,
                               ),
@@ -178,16 +192,18 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                   (state.monthFilterEnabled &&
                       activeMode != TransactionsViewMode.calendar))
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.sm,
+                    AppSpacing.xs,
+                    AppSpacing.sm,
+                    0,
+                  ),
                   child: Row(
                     children: [
                       if (state.monthFilterEnabled &&
                           activeMode != TransactionsViewMode.calendar) ...[
                         InputChip(
-                          avatar: const Icon(
-                            Icons.calendar_month_rounded,
-                            size: 14,
-                          ),
+                          avatar: const Icon(LucideIcons.calendar, size: 14),
                           label: Text(
                             'Tháng ${state.focusedMonth.month}/${state.focusedMonth.year}',
                           ),
@@ -214,15 +230,22 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                 ),
               Expanded(
                 child: AnimatedSwitcher(
-                  duration: AppDurations.fast,
+                  duration: AppDurations.normal,
+                  switchInCurve: Curves.easeOutCubic,
+                  switchOutCurve: Curves.easeInCubic,
+                  transitionBuilder: (child, animation) {
+                    return FadeTransition(
+                      opacity: animation,
+                      child: SlideTransition(
+                        position: Tween<Offset>(
+                          begin: const Offset(0, 0.025),
+                          end: Offset.zero,
+                        ).animate(animation),
+                        child: child,
+                      ),
+                    );
+                  },
                   child: switch (activeMode) {
-                    TransactionsViewMode.list => _DailyGroupedList(
-                      key: const ValueKey('tx-list'),
-                      grouped: state.groupedByDay,
-                      onRefresh: widget.viewModel.load,
-                      onTapEntry: (entry) => _openDetailSheet(context, entry),
-                      onDelete: widget.viewModel.deleteEntry,
-                    ),
                     TransactionsViewMode.calendar => TransactionCalendarView(
                       key: const ValueKey('tx-calendar'),
                       focusedMonth: state.focusedMonth,
@@ -234,7 +257,16 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                       onTapEntry: (entry) => _openDetailSheet(context, entry),
                       onDeleteEntry: widget.viewModel.deleteEntry,
                     ),
-                    TransactionsViewMode.map => const SizedBox.shrink(),
+                    _ => _DailyGroupedList(
+                      key: const ValueKey('tx-list'),
+                      grouped: state.groupedByDay,
+                      showMonthHeaders: !state.monthFilterEnabled,
+                      filterCount: state.filter.activeCount,
+                      onOpenFilter: _openFilterSheet,
+                      onRefresh: widget.viewModel.load,
+                      onTapEntry: (entry) => _openDetailSheet(context, entry),
+                      onDelete: widget.viewModel.deleteEntry,
+                    ),
                   },
                 ),
               ),
@@ -244,6 +276,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
       ),
     );
   }
+
   void _openDetailSheet(BuildContext context, CashEntry entry) {
     showModalBottomSheet<void>(
       context: context,
@@ -269,113 +302,13 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
   }
 }
 
-class _TransactionsModeSwitcher extends StatelessWidget {
-  const _TransactionsModeSwitcher({
-    required this.selected,
-    required this.onChanged,
-  });
-
-  final TransactionsViewMode selected;
-  final ValueChanged<TransactionsViewMode> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final isLight = Theme.of(context).brightness == Brightness.light;
-    final scheme = Theme.of(context).colorScheme;
-    final trackBg =
-        isLight ? AppColors.lightSoftSurface : AppColors.darkSoftSurface;
-    final activeBg = isLight ? AppColors.lightCard : AppColors.darkCard;
-    final borderColor =
-        isLight ? AppColors.lightCardBorder : AppColors.darkCardBorder;
-
-    const options = [
-      (
-        mode: TransactionsViewMode.list,
-        label: 'Theo ngày',
-        icon: Icons.view_agenda_rounded,
-      ),
-      (
-        mode: TransactionsViewMode.calendar,
-        label: 'Lịch',
-        icon: Icons.calendar_month_rounded,
-      ),
-    ];
-
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.xxs),
-      decoration: BoxDecoration(
-        color: trackBg,
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-        border: Border.all(color: borderColor),
-      ),
-      child: Row(
-        children: options.map((opt) {
-          final isSelected = opt.mode == selected;
-          return Expanded(
-            child: InkWell(
-              onTap: () => onChanged(opt.mode),
-              borderRadius: BorderRadius.circular(AppRadius.md),
-              child: AnimatedContainer(
-                duration: AppDurations.fast,
-                padding: const EdgeInsets.symmetric(
-                  vertical: AppSpacing.xs + 2,
-                  horizontal: AppSpacing.sm,
-                ),
-                decoration: BoxDecoration(
-                  color: isSelected ? activeBg : Colors.transparent,
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                  border: Border.all(
-                    color: isSelected
-                        ? scheme.primary.withValues(alpha: 0.35)
-                        : Colors.transparent,
-                  ),
-                  boxShadow: isSelected ? AppShadows.subtle(isLight) : null,
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      opt.icon,
-                      size: 16,
-                      color: isSelected
-                          ? scheme.primary
-                          : scheme.onSurfaceVariant,
-                    ),
-                    const SizedBox(width: 6),
-                    Flexible(
-                      child: Text(
-                        opt.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                          color: isSelected
-                              ? scheme.primary
-                              : scheme.onSurfaceVariant,
-                          fontWeight:
-                              isSelected ? FontWeight.w700 : FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
-        }).toList(),
-      ),
-    );
-  }
-}
-
 class _CompactSummaryCell extends StatelessWidget {
   const _CompactSummaryCell({
-    required this.icon,
     required this.label,
     required this.value,
     required this.color,
   });
 
-  final IconData icon;
   final String label;
   final String value;
   final Color color;
@@ -390,23 +323,15 @@ class _CompactSummaryCell extends StatelessWidget {
         children: [
           FittedBox(
             fit: BoxFit.scaleDown,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(icon, size: 12, color: color),
-                const SizedBox(width: 4),
-                Text(
-                  label,
-                  maxLines: 1,
-                  style: textTheme.labelSmall?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
+            child: Text(
+              label,
+              maxLines: 1,
+              style: textTheme.labelSmall?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
           ),
-          const SizedBox(height: 3),
+          const SizedBox(height: 2),
           FittedBox(
             fit: BoxFit.scaleDown,
             child: Text(
@@ -414,7 +339,7 @@ class _CompactSummaryCell extends StatelessWidget {
               maxLines: 1,
               style: textTheme.labelMedium?.copyWith(
                 color: color,
-                fontWeight: FontWeight.w800,
+                fontWeight: FontWeight.w600,
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
@@ -425,166 +350,419 @@ class _CompactSummaryCell extends StatelessWidget {
   }
 }
 
-class _DailyGroupedList extends StatelessWidget {
+class _DailyGroupedList extends StatefulWidget {
   const _DailyGroupedList({
     super.key,
     required this.grouped,
+    required this.showMonthHeaders,
+    required this.filterCount,
+    required this.onOpenFilter,
     required this.onRefresh,
     required this.onTapEntry,
     required this.onDelete,
   });
 
   final Map<DateTime, List<CashEntry>> grouped;
+  final bool showMonthHeaders;
+  final int filterCount;
+  final VoidCallback onOpenFilter;
   final Future<void> Function() onRefresh;
   final ValueChanged<CashEntry> onTapEntry;
   final ValueChanged<String> onDelete;
 
-  String _formatDayTitle(DateTime day) {
+  @override
+  State<_DailyGroupedList> createState() => _DailyGroupedListState();
+}
+
+class _DailyGroupedListState extends State<_DailyGroupedList> {
+  final Set<DateTime> _collapsedDays = <DateTime>{};
+
+  Map<DateTime, List<CashEntry>>? _indexedGroups;
+  List<({int dayIndex, CashEntry? entry, bool last})> _rows = const [];
+  List<DateTime> _days = const [];
+
+  void _indexRows() {
+    if (identical(_indexedGroups, widget.grouped)) return;
+    _indexedGroups = widget.grouped;
+    _days = widget.grouped.keys.toList(growable: false);
+    _rows = [
+      for (final (index, day) in _days.indexed) ...[
+        (dayIndex: index, entry: null, last: false),
+        if (!_collapsedDays.contains(day))
+          for (final (row, entry) in widget.grouped[day]!.indexed)
+            (
+              dayIndex: index,
+              entry: entry,
+              last: row == widget.grouped[day]!.length - 1,
+            ),
+      ],
+    ];
+  }
+
+  static const _weekdays = [
+    'Thứ Hai',
+    'Thứ Ba',
+    'Thứ Tư',
+    'Thứ Năm',
+    'Thứ Sáu',
+    'Thứ Bảy',
+    'Chủ Nhật',
+  ];
+
+  String _weekdayLabel(DateTime day) {
     final now = DateTime.now();
     if (day.year == now.year && day.month == now.month && day.day == now.day) {
       return 'Hôm nay';
     }
-    return '${day.day}/${day.month}/${day.year}';
+    return _weekdays[day.weekday - 1];
   }
 
   @override
   Widget build(BuildContext context) {
-    if (grouped.isEmpty) {
+    if (widget.grouped.isEmpty) {
       return RefreshIndicator(
-        onRefresh: onRefresh,
+        onRefresh: widget.onRefresh,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           children: const [
             SizedBox(height: 120),
             EmptyState(
-              icon: Icons.receipt_long_outlined,
-              title: 'Không có giao dịch phù hợp',
-              subtitle: 'Thử thay đổi bộ lọc hoặc thêm giao dịch mới.',
+              icon: LucideIcons.scrollText,
+              title: 'Chưa có giao dịch phù hợp',
+              subtitle: 'Thử đổi bộ lọc hoặc bấm Thêm để ghi khoản mới',
             ),
           ],
         ),
       );
     }
 
-    final days = grouped.keys.toList();
+    final borderColor = AppColors.borderFor(context);
+    final softBg = AppColors.softSurfaceFor(context);
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    _indexRows();
+    final days = _days;
+
     return RefreshIndicator(
-      onRefresh: onRefresh,
+      onRefresh: widget.onRefresh,
       child: ListView.builder(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(
-          AppSpacing.md,
+          AppSpacing.sm,
           AppSpacing.xs,
-          AppSpacing.md,
-          AppSpacing.md,
+          AppSpacing.sm,
+          88,
         ),
-        itemCount: days.length,
-        itemBuilder: (context, index) {
+        itemCount: _rows.length,
+        itemBuilder: (context, rowIndex) {
+          final row = _rows[rowIndex];
+          final index = row.dayIndex;
           final day = days[index];
-          final items = grouped[day]!;
-          final dayNet = items.fold<int>(0, (s, e) => s + e.signedAmount);
+          final entry = row.entry;
+          if (entry != null) {
+            return Padding(
+              key: ValueKey(entry.id),
+              padding: const EdgeInsets.only(
+                left: AppSpacing.md,
+                right: AppSpacing.sm,
+              ),
+              child: CashEntryListItem(
+                entry: entry,
+                showTimeInsteadOfDate: true,
+                showBottomDivider: !row.last,
+                onTap: () => widget.onTapEntry(entry),
+                onDelete: () => widget.onDelete(entry.id),
+              ),
+            );
+          }
+          final items = widget.grouped[day]!;
+          final dayNet = items
+              .where((entry) => !entry.isPending)
+              .fold<int>(0, (sum, entry) => sum + entry.signedAmount);
           final netPrefix = dayNet > 0 ? '+' : '';
+          final netColor = dayNet >= 0
+              ? AppColors.incomeFor(context)
+              : AppColors.expenseFor(context);
+          final now = DateTime.now();
+          final isToday =
+              day.year == now.year &&
+              day.month == now.month &&
+              day.day == now.day;
+          final showMonthHeader =
+              widget.showMonthHeaders &&
+              (index == 0 ||
+                  days[index - 1].month != day.month ||
+                  days[index - 1].year != day.year);
+          final isCollapsed = _collapsedDays.contains(day);
 
           return Column(
+            key: ValueKey(day),
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Padding(
-                padding: const EdgeInsets.only(
-                  top: AppSpacing.xs,
-                  bottom: AppSpacing.xs,
+              if (showMonthHeader)
+                Padding(
+                  padding: EdgeInsets.only(
+                    top: index == 0 ? AppSpacing.xs : AppSpacing.md,
+                    bottom: AppSpacing.xs,
+                  ),
+                  child: Row(
+                    children: [
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 160),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.xs + 2,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: scheme.primary.withValues(alpha: 0.12),
+                            borderRadius: AppRadius.chip,
+                            border: Border.all(
+                              color: scheme.primary.withValues(alpha: 0.25),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                LucideIcons.calendar,
+                                size: 12,
+                                color: scheme.primary,
+                              ),
+                              const SizedBox(width: 5),
+                              Flexible(
+                                child: Text(
+                                  'Tháng ${day.month}/${day.year}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: textTheme.labelSmall?.copyWith(
+                                    color: scheme.primary,
+                                    fontWeight: FontWeight.w700,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.xs),
+                      Expanded(child: Divider(height: 1, color: borderColor)),
+                      const SizedBox(width: AppSpacing.xs),
+                      InkWell(
+                        onTap: widget.onOpenFilter,
+                        borderRadius: AppRadius.chip,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.xs + 2,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: widget.filterCount > 0
+                                ? scheme.primary.withValues(alpha: 0.14)
+                                : softBg,
+                            borderRadius: AppRadius.chip,
+                            border: Border.all(
+                              color: widget.filterCount > 0
+                                  ? scheme.primary.withValues(alpha: 0.35)
+                                  : borderColor,
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                LucideIcons.slidersHorizontal,
+                                size: 12,
+                                color: widget.filterCount > 0
+                                    ? scheme.primary
+                                    : scheme.onSurfaceVariant,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                widget.filterCount > 0
+                                    ? 'Lọc (${widget.filterCount})'
+                                    : 'Lọc',
+                                style: textTheme.labelSmall?.copyWith(
+                                  color: widget.filterCount > 0
+                                      ? scheme.primary
+                                      : scheme.onSurfaceVariant,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Expanded(
+              // Timeline Date Block Header (tap to collapse/expand)
+              Padding(
+                padding: EdgeInsets.only(
+                  top: showMonthHeader
+                      ? 0
+                      : (index == 0 ? AppSpacing.xs : AppSpacing.md),
+                ),
+                child: Material(
+                  color: softBg,
+                  borderRadius: BorderRadius.circular(AppRadius.md),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(AppRadius.md),
+                    onTap: () {
+                      setState(() {
+                        _indexedGroups = null;
+                        if (isCollapsed) {
+                          _collapsedDays.remove(day);
+                        } else {
+                          _collapsedDays.add(day);
+                        }
+                      });
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.sm,
+                        vertical: AppSpacing.xs,
+                      ),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(AppRadius.md),
+                        border: Border.all(
+                          color: isToday
+                              ? scheme.primary.withValues(alpha: 0.45)
+                              : borderColor,
+                        ),
+                      ),
                       child: Row(
                         children: [
-                          Flexible(
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: AppSpacing.xs,
-                                vertical: 3,
+                          Container(
+                            width: 40,
+                            height: 40,
+                            decoration: BoxDecoration(
+                              color: scheme.surface,
+                              borderRadius: BorderRadius.circular(AppRadius.md),
+                              border: Border.all(
+                                color: isToday
+                                    ? scheme.primary.withValues(alpha: 0.65)
+                                    : borderColor,
                               ),
-                              decoration: BoxDecoration(
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .surfaceContainerHighest
-                                    .withValues(alpha: 0.55),
-                                borderRadius:
-                                    BorderRadius.circular(AppRadius.sm),
+                            ),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(
+                                AppRadius.md - 1,
                               ),
-                              child: Text(
-                                _formatDayTitle(day),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .labelMedium
-                                    ?.copyWith(fontWeight: FontWeight.w700),
+                              child: Column(
+                                children: [
+                                  Container(
+                                    width: double.infinity,
+                                    height: 13,
+                                    alignment: Alignment.center,
+                                    color: isToday
+                                        ? scheme.primary
+                                        : scheme.primary.withValues(
+                                            alpha: 0.18,
+                                          ),
+                                    child: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text(
+                                        'T${day.month}',
+                                        style: TextStyle(
+                                          fontSize: 8.5,
+                                          fontWeight: FontWeight.w800,
+                                          letterSpacing: 0.4,
+                                          height: 1.0,
+                                          color: isToday
+                                              ? scheme.onPrimary
+                                              : scheme.primary,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  Expanded(
+                                    child: Center(
+                                      child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        child: Text(
+                                          day.day.toString().padLeft(2, '0'),
+                                          style: textTheme.titleSmall?.copyWith(
+                                            fontWeight: FontWeight.w800,
+                                            height: 1.0,
+                                            color: isToday
+                                                ? scheme.primary
+                                                : scheme.onSurface,
+                                            fontFeatures: const [
+                                              FontFeature.tabularFigures(),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           ),
-                          const AppGap.xs(),
-                          Text(
-                            '${items.length} GD',
-                            style: Theme.of(context)
-                                .textTheme
-                                .labelSmall
-                                ?.copyWith(
-                                  color: Theme.of(
-                                    context,
-                                  ).colorScheme.onSurfaceVariant,
+                          const AppGap.sm(),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  _weekdayLabel(day),
+                                  style: textTheme.labelMedium?.copyWith(
+                                    color: scheme.onSurface,
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                 ),
+                                Text(
+                                  '${day.day.toString().padLeft(2, '0')}/${day.month.toString().padLeft(2, '0')}/${day.year} · ${items.length} khoản',
+                                  style: textTheme.labelSmall?.copyWith(
+                                    color: scheme.onSurfaceVariant,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
-                        ],
-                      ),
-                    ),
-                    const AppGap.xs(),
-                    Flexible(
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerRight,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.xs,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: (dayNet >= 0
-                                    ? AppColors.incomeFor(context)
-                                    : AppColors.expenseFor(context))
-                                .withValues(alpha: 0.1),
-                            borderRadius: BorderRadius.circular(AppRadius.sm),
-                          ),
-                          child: Text(
-                            '$netPrefix${CurrencyFormatter.formatVnd(dayNet)}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.end,
-                            style: Theme.of(context).textTheme.labelSmall
-                                ?.copyWith(
-                                  color: dayNet >= 0
-                                      ? AppColors.incomeFor(context)
-                                      : AppColors.expenseFor(context),
+                          const AppGap.xs(),
+                          ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxWidth: MediaQuery.sizeOf(context).width * 0.40,
+                            ),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerRight,
+                              child: Text(
+                                '$netPrefix${CurrencyFormatter.formatVnd(dayNet)}',
+                                maxLines: 1,
+                                style: textTheme.labelLarge?.copyWith(
+                                  color: netColor,
                                   fontWeight: FontWeight.w700,
                                   fontFeatures: const [
                                     FontFeature.tabularFigures(),
                                   ],
                                 ),
+                              ),
+                            ),
                           ),
-                        ),
+                          const SizedBox(width: 4),
+                          AnimatedRotation(
+                            turns: isCollapsed ? -0.25 : 0,
+                            duration: AppDurations.fast,
+                            curve: Curves.easeOutCubic,
+                            child: Icon(
+                              LucideIcons.chevronDown,
+                              size: 16,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ],
-                ),
-              ),
-              ...items.map(
-                (entry) => Padding(
-                  padding: const EdgeInsets.only(bottom: AppSpacing.xs),
-                  child: CashEntryListItem(
-                    key: ValueKey(entry.id),
-                    entry: entry,
-                    onTap: () => onTapEntry(entry),
-                    onDelete: () => onDelete(entry.id),
                   ),
                 ),
               ),

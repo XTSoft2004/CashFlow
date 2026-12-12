@@ -25,42 +25,54 @@ class CategoryDonutChart extends StatelessWidget {
         child: Stack(
           alignment: Alignment.center,
           children: [
-            CustomPaint(
-              size: const Size(148, 148),
-              painter: _DonutPainter(
-                breakdown: breakdown,
-                total: totalExpense,
-                emptyColor:
-                    Theme.of(context).colorScheme.surfaceContainerHighest,
-              ),
+            TweenAnimationBuilder<double>(
+              tween: Tween<double>(begin: 0, end: 1),
+              duration: const Duration(milliseconds: 480),
+              curve: Curves.easeOutCubic,
+              builder: (context, progress, _) {
+                return CustomPaint(
+                  size: const Size(148, 148),
+                  painter: _DonutPainter(
+                    breakdown: breakdown,
+                    total: totalExpense,
+                    progress: progress,
+                    emptyColor:
+                        Theme.of(context).colorScheme.surfaceContainerHighest,
+                  ),
+                );
+              },
             ),
             SizedBox(
               width: 96,
               child: FittedBox(
                 fit: BoxFit.scaleDown,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'Tổng chi',
-                      style: Theme.of(context).textTheme.labelSmall,
-                    ),
-                    Text(
-                      CurrencyFormatter.formatVnd(totalExpense),
-                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                        fontWeight: FontWeight.w800,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                    if (breakdown.isNotEmpty)
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 220),
+                  child: Column(
+                    key: ValueKey('$totalExpense-${breakdown.length}'),
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
                       Text(
-                        '${breakdown.length} danh mục',
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                          fontSize: 10,
+                        'Tổng chi',
+                        style: Theme.of(context).textTheme.labelSmall,
+                      ),
+                      Text(
+                        CurrencyFormatter.formatVnd(totalExpense),
+                        style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
-                  ],
+                      if (breakdown.isNotEmpty)
+                        Text(
+                          '${breakdown.length} danh mục',
+                          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                            color: Theme.of(context).colorScheme.onSurfaceVariant,
+                            fontSize: 10,
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -75,11 +87,13 @@ class _DonutPainter extends CustomPainter {
   const _DonutPainter({
     required this.breakdown,
     required this.total,
+    required this.progress,
     required this.emptyColor,
   });
 
   final Map<String, int> breakdown;
   final int total;
+  final double progress;
   final Color emptyColor;
 
   @override
@@ -100,7 +114,7 @@ class _DonutPainter extends CustomPainter {
 
     var startAngle = -math.pi / 2;
     for (final entry in breakdown.entries) {
-      final sweep = (entry.value / total) * 2 * math.pi;
+      final sweep = (entry.value / total) * 2 * math.pi * progress;
       final paint = Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = strokeWidth
@@ -110,7 +124,7 @@ class _DonutPainter extends CustomPainter {
       canvas.drawArc(
         Rect.fromCircle(center: center, radius: radius),
         startAngle,
-        math.max(0.02, sweep - 0.04),
+        math.max(0.02, sweep - 0.04 * progress),
         false,
         paint,
       );
@@ -120,5 +134,7 @@ class _DonutPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _DonutPainter oldDelegate) =>
-      oldDelegate.total != total || oldDelegate.breakdown != breakdown;
+      oldDelegate.progress != progress ||
+      oldDelegate.total != total ||
+      oldDelegate.breakdown != breakdown;
 }

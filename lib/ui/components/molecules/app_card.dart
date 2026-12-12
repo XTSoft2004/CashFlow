@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:cash_flow/core/theme/app_colors.dart';
 import 'package:cash_flow/core/theme/app_tokens.dart';
 
-/// Consistent elevated surface container molecule with crisp 1px hairline border.
+/// Flat editorial surface container with crisp 1px hairline border.
 class AppCard extends StatelessWidget {
   const AppCard({
     super.key,
@@ -11,7 +11,7 @@ class AppCard extends StatelessWidget {
     this.onTap,
     this.backgroundColor,
     this.borderColor,
-    this.elevated = true,
+    this.elevated = false,
   });
 
   final Widget child;
@@ -33,7 +33,7 @@ class AppCard extends StatelessWidget {
         color: backgroundColor ?? defaultBg,
         borderRadius: BorderRadius.circular(AppRadius.lg),
         border: Border.all(color: borderColor ?? defaultBorder),
-        boxShadow: elevated ? AppShadows.card(isLight) : null,
+        boxShadow: elevated ? AppShadows.subtle(isLight) : null,
       ),
       child: Material(
         color: Colors.transparent,
