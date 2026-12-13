@@ -44,6 +44,19 @@ class AppSettingsStorage {
     );
   }
 
+  Future<String?> loadValue(String key) async {
+    final db = await _database.database;
+    final rows = await db.query(
+      'app_settings',
+      columns: const ['value'],
+      where: 'key = ?',
+      whereArgs: [key],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    return rows.first['value'] as String?;
+  }
+
   Future<void> save(String key, String value) async {
     final db = await _database.database;
     await db.insert(

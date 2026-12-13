@@ -8,6 +8,7 @@ import 'package:cash_flow/data/repositories/sqlite_budget_repository.dart';
 import 'package:cash_flow/data/repositories/sqlite_cash_entry_repository.dart';
 import 'package:cash_flow/data/repositories/sqlite_category_tag_repository.dart';
 import 'package:cash_flow/data/services/app_settings_storage.dart';
+import 'package:cash_flow/data/services/learned_category_service.dart';
 import 'package:cash_flow/data/services/local_cash_storage_service.dart';
 import 'package:cash_flow/domain/repositories/budget_repository.dart';
 import 'package:cash_flow/domain/repositories/cash_entry_repository.dart';
@@ -29,6 +30,7 @@ class AppDependencies {
     required this.analyticsViewModel,
     required this.autoSyncViewModel,
     required this.settingsViewModel,
+    required this.learnedCategoryService,
   });
 
   factory AppDependencies.create() {
@@ -55,6 +57,9 @@ class AppDependencies {
       settingsStorage = AppSettingsStorage(database: db);
     }
 
+    final learnedCategoryService = LearnedCategoryService(
+      settingsStorage: settingsStorage,
+    );
     final settingsViewModel = SettingsViewModel(
       repository: repository,
       settingsStorage: settingsStorage,
@@ -64,12 +69,16 @@ class AppDependencies {
       cashEntryRepository: repository,
       budgetRepository: budgetRepo,
       categoryTagRepository: categoryTagRepo,
+      learnedCategoryService: learnedCategoryService,
       dashboardViewModel: DashboardViewModel(
         repository: repository,
         budgetRepository: budgetRepo,
         hideUntilSettingsLoad: settingsStorage != null,
       ),
-      transactionsViewModel: TransactionsViewModel(repository: repository),
+      transactionsViewModel: TransactionsViewModel(
+        repository: repository,
+        learnedCategoryService: learnedCategoryService,
+      ),
       analyticsViewModel: AnalyticsViewModel(
         entryRepository: repository,
         budgetRepository: budgetRepo,
@@ -78,6 +87,7 @@ class AppDependencies {
         repository: repository,
         budgetRepository: budgetRepo,
         categoryTagRepository: categoryTagRepo,
+        learnedCategoryService: learnedCategoryService,
         emailAvailable: !useInMemory,
         hideAmountsInNotifications: () =>
             settingsViewModel.state.hideAmountInNotifications,
@@ -94,6 +104,7 @@ class AppDependencies {
   final AnalyticsViewModel analyticsViewModel;
   final AutoSyncViewModel autoSyncViewModel;
   final SettingsViewModel settingsViewModel;
+  final LearnedCategoryService learnedCategoryService;
 
   void dispose() {
     dashboardViewModel.dispose();

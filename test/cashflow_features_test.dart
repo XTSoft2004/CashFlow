@@ -10,6 +10,7 @@ import 'package:cash_flow/data/repositories/in_memory_budget_repository.dart';
 import 'package:cash_flow/data/repositories/in_memory_cash_entry_repository.dart';
 import 'package:cash_flow/data/repositories/in_memory_category_tag_repository.dart';
 import 'package:cash_flow/data/services/bank_notification_bridge.dart';
+import 'package:cash_flow/data/services/learned_category_service.dart';
 import 'package:cash_flow/data/services/local_cash_storage_service.dart';
 import 'package:cash_flow/domain/models/budget_limit.dart';
 import 'package:cash_flow/domain/models/cash_entry.dart';
@@ -883,6 +884,30 @@ void main() {
       expect(filter.matches(outOfDate), isFalse);
       expect(filter.matches(outOfAmount), isFalse);
       expect(filter.activeCount, 2);
+    });
+
+    test('LearnedCategoryService learns manual category and suggests on match',
+        () async {
+      final service = LearnedCategoryService();
+      await service.learn(
+        title: 'TRAN XUAN TRUONG',
+        note: 'Highlands Coffee',
+        category: 'Food',
+      );
+      expect(
+        service.suggestCategory(
+          title: 'Highlands Coffee',
+          raw: 'Thanh toan Highlands Coffee Q1',
+        ),
+        'Food',
+      );
+      expect(
+        service.suggestCategory(
+          title: 'Thông báo',
+          raw: 'Nhan chuyen khoan tu TRAN XUAN TRUONG',
+        ),
+        'Food',
+      );
     });
   });
 }

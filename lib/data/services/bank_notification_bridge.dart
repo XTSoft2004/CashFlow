@@ -103,6 +103,36 @@ class BankNotificationBridge {
     } catch (_) {}
   }
 
+  Future<bool> isIgnoringBatteryOptimizations() async {
+    try {
+      return await _methodChannel.invokeMethod<bool>(
+            'isIgnoringBatteryOptimizations',
+          ) ??
+          true;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  Future<bool> requestIgnoreBatteryOptimizations() async {
+    try {
+      return await _methodChannel.invokeMethod<bool>(
+            'requestIgnoreBatteryOptimizations',
+          ) ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<String> getDeviceBrand() async {
+    try {
+      return await _methodChannel.invokeMethod<String>('getDeviceBrand') ?? '';
+    } catch (_) {
+      return '';
+    }
+  }
+
   static final StreamController<String> _tapController =
       StreamController<String>.broadcast();
   static final StreamController<String> _widgetActionController =

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:local_auth/local_auth.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:cash_flow/core/theme/app_colors.dart';
 import 'package:cash_flow/core/theme/app_tokens.dart';
@@ -353,6 +354,44 @@ class _SettingsWalletsScreenState extends State<SettingsWalletsScreen> {
               ),
               child: Column(
                 children: [
+                  _SettingsSwitchTile(
+                    icon: LucideIcons.fingerprintPattern,
+                    title: 'Khóa bằng vân tay / FaceID',
+                    value: state.biometricLockEnabled,
+                    onChanged: (value) async {
+                      if (!value) {
+                        widget.viewModel.toggleBiometric(false);
+                        return;
+                      }
+                      final auth = LocalAuthentication();
+                      var ok = false;
+                      try {
+                        final supported = await auth.isDeviceSupported();
+                        if (supported) {
+                          ok = await auth.authenticate(
+                            localizedReason:
+                                'Xác thực để bật khóa bảo mật CashFlow',
+                            biometricOnly: false,
+                          );
+                        }
+                      } catch (_) {
+                        ok = false;
+                      }
+                      if (!context.mounted) return;
+                      if (ok) {
+                        widget.viewModel.toggleBiometric(true);
+                      } else {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'Thiết bị chưa hỗ trợ hoặc xác thực không thành công.',
+                            ),
+                          ),
+                        );
+                      }
+                    },
+                  ),
+                  const Divider(),
                   _SettingsSwitchTile(
                     icon: LucideIcons.eyeOff,
                     title: 'Ẩn số dư khi mở ứng dụng',

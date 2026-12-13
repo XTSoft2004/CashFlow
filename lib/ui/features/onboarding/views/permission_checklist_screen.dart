@@ -81,6 +81,18 @@ class _PermissionChecklistScreenState extends State<PermissionChecklistScreen>
   late PermissionChecklistSnapshot _snapshot;
   bool _finishing = false;
   int _statusCheck = 0;
+  bool _batteryIgnored = true;
+  String _selectedBrand = 'coloros';
+
+  static String _brandKeyFromManufacturer(String manufacturer) {
+    final m = manufacturer.toLowerCase();
+    if (m.contains('xiaomi') || m.contains('redmi') || m.contains('poco')) {
+      return 'xiaomi';
+    }
+    if (m.contains('samsung')) return 'samsung';
+    if (m.contains('vivo') || m.contains('iqoo')) return 'vivo';
+    return 'coloros';
+  }
 
   @override
   void initState() {
@@ -98,6 +110,19 @@ class _PermissionChecklistScreenState extends State<PermissionChecklistScreen>
     if (widget.initialSnapshot == null) {
       _refreshStatus();
     }
+    _loadBatteryAndBrand();
+  }
+
+  Future<void> _loadBatteryAndBrand() async {
+    final ignored = await _bridge.isIgnoringBatteryOptimizations();
+    final brand = await _bridge.getDeviceBrand();
+    if (!mounted) return;
+    setState(() {
+      _batteryIgnored = ignored;
+      if (brand.isNotEmpty) {
+        _selectedBrand = _brandKeyFromManufacturer(brand);
+      }
+    });
   }
 
   @override
@@ -119,6 +144,7 @@ class _PermissionChecklistScreenState extends State<PermissionChecklistScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _refreshStatus();
+      _loadBatteryAndBrand();
     }
   }
 
@@ -374,6 +400,14 @@ class _PermissionChecklistScreenState extends State<PermissionChecklistScreen>
                     onTap: _requestCamera,
                   ),
                   const AppGap.xs(),
+                  _BatteryGuideCard(
+                    batteryIgnored: _batteryIgnored,
+                    selectedBrand: _selectedBrand,
+                    onSelectBrand: (b) => setState(() => _selectedBrand = b),
+                    onRequestIgnoreBattery:
+                        _bridge.requestIgnoreBatteryOptimizations,
+                  ),
+                  const AppGap.xs(),
                   Center(
                     child: Text(
                       widget.requiredForStartup
@@ -510,6 +544,154 @@ class _PermissionItemCard extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _BatteryGuideCard extends StatelessWidget {
+  const _BatteryGuideCard({
+    required this.batteryIgnored,
+    required this.selectedBrand,
+    required this.onSelectBrand,
+    required this.onRequestIgnoreBattery,
+  });
+
+  final bool batteryIgnored;
+  final String selectedBrand;
+  final ValueChanged<String> onSelectBrand;
+  final VoidCallback onRequestIgnoreBattery;
+
+  static const _brands = <(String key, String label, String steps)>[
+    (
+      'coloros',
+      'OPPO / Realme',
+      '1. Bấm "Tắt ngay" ở trên → Chọn Không tối ưu.\n'
+          '2. Cài đặt → Ứng dụng → Quản lý ứng dụng → CashFlow → Mức sử dụng pin → Bật "Cho phép hoạt động nền" & "Tự khởi chạy".\n'
+          '3. Ở màn hình đa nhiệm, vuốt xuống hoặc bấm ⋮ chọn "Khóa" app CashFlow.',
+    ),
+    (
+      'xiaomi',
+      'Xiaomi / Redmi',
+      '1. Bấm "Tắt ngay" → Chọn Không hạn chế (No restrictions).\n'
+          '2. Cài đặt → Ứng dụng → Quyền → Tự khởi chạy (Autostart) → Bật CashFlow.\n'
+          '3. Trong Bảo mật → Tăng tốc độ → Khóa ứng dụng → Bật khóa CashFlow.',
+    ),
+    (
+      'samsung',
+      'Samsung',
+      '1. Bấm "Tắt ngay" → Chọn Không hạn chế.\n'
+          '2. Cài đặt → Chăm sóc pin & thiết bị → Pin → Giới hạn sử dụng nền → Thêm CashFlow vào "Ứng dụng không bao giờ ngủ".',
+    ),
+    (
+      'vivo',
+      'Vivo / iQOO',
+      '1. Bấm "Tắt ngay" → Chọn Không tối ưu.\n'
+          '2. iManager → Quản lý ứng dụng → Tự khởi chạy → Bật CashFlow và cho phép chạy nền mức tiêu thụ pin cao.',
+    ),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final activeColor = batteryIgnored
+        ? AppColors.incomeFor(context)
+        : AppColors.warningFor(context);
+    final selected = _brands.firstWhere(
+      (b) => b.$1 == selectedBrand,
+      orElse: () => _brands.first,
+    );
+
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.sm + 2),
+      decoration: BoxDecoration(
+        color: scheme.surface,
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        border: Border.all(color: AppColors.borderFor(context)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: activeColor.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(AppRadius.md),
+                ),
+                child: Icon(
+                  LucideIcons.batteryCharging,
+                  size: 18,
+                  color: activeColor,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Chạy nền ổn định theo hãng máy',
+                      style: textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    Text(
+                      batteryIgnored
+                          ? 'Đã tắt tối ưu pin · Khuyến nghị kiểm tra thêm mục dưới'
+                          : 'Nên tắt tối ưu pin để đọc thông báo không bị kill ngầm',
+                      style: textTheme.labelSmall?.copyWith(
+                        color: activeColor,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (!batteryIgnored)
+                FilledButton.tonal(
+                  onPressed: onRequestIgnoreBattery,
+                  style: FilledButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                  ),
+                  child: const Text('Tắt ngay'),
+                ),
+            ],
+          ),
+          const AppGap.xs(),
+          Wrap(
+            spacing: AppSpacing.xs,
+            runSpacing: AppSpacing.xxs,
+            children: _brands.map((b) {
+              final isSelected = b.$1 == selected.$1;
+              return ChoiceChip(
+                label: Text(b.$2),
+                selected: isSelected,
+                visualDensity: VisualDensity.compact,
+                onSelected: (_) => onSelectBrand(b.$1),
+              );
+            }).toList(),
+          ),
+          const AppGap.xs(),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(AppSpacing.xs + 2),
+            decoration: BoxDecoration(
+              color: AppColors.softSurfaceFor(context),
+              borderRadius: BorderRadius.circular(AppRadius.md),
+            ),
+            child: Text(
+              selected.$3,
+              style: textTheme.bodySmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+                height: 1.4,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -1,11 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:local_auth/local_auth.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:cash_flow/app/di/app_dependencies.dart';
 import 'package:cash_flow/core/theme/app_colors.dart';
 import 'package:cash_flow/core/theme/app_tokens.dart';
 import 'package:cash_flow/domain/models/cash_entry.dart';
+import 'package:cash_flow/ui/components/atoms/app_gap.dart';
 import 'package:cash_flow/ui/components/organisms/cashflow_sheet_header.dart';
 import 'package:cash_flow/ui/features/analytics/views/analytics_screen.dart';
 import 'package:cash_flow/ui/features/auto_sync/views/auto_sync_screen.dart';
@@ -41,6 +43,9 @@ class _MainShellScreenState extends State<MainShellScreen>
   bool _refreshInProgress = false;
   bool _refreshPending = false;
   late bool _showSplash = !_isWidgetTest;
+  bool _locked = false;
+  bool _authenticating = false;
+  DateTime? _backgroundedAt;
 
   bool get _isWidgetTest =>
       WidgetsBinding.instance.runtimeType.toString().contains('Test');
@@ -89,11 +94,44 @@ class _MainShellScreenState extends State<MainShellScreen>
   }
 
   Future<void> _loadStartupPrivacy() async {
-    await widget.dependencies.settingsViewModel.load();
+    await Future.wait([
+      widget.dependencies.settingsViewModel.load(),
+      widget.dependencies.learnedCategoryService.load(),
+    ]);
     if (!mounted) return;
+    final settings = widget.dependencies.settingsViewModel.state;
     widget.dependencies.dashboardViewModel.applyLaunchPrivacy(
-      widget.dependencies.settingsViewModel.state.hideAmountOnLaunch,
+      settings.hideAmountOnLaunch,
     );
+    if (settings.biometricLockEnabled && !_isWidgetTest) {
+      setState(() => _locked = true);
+      unawaited(_authenticateBiometric());
+    }
+  }
+
+  Future<void> _authenticateBiometric() async {
+    if (_authenticating || !_locked || _isWidgetTest) return;
+    _authenticating = true;
+    try {
+      final auth = LocalAuthentication();
+      final supported = await auth.isDeviceSupported();
+      if (!supported) {
+        if (mounted) setState(() => _locked = false);
+        return;
+      }
+      final ok = await auth.authenticate(
+        localizedReason: 'Xác thực để mở khóa CashFlow',
+        biometricOnly: false,
+        persistAcrossBackgrounding: true,
+      );
+      if (ok && mounted) {
+        setState(() => _locked = false);
+      }
+    } catch (_) {
+      // Keep lock overlay active so user can retry manually.
+    } finally {
+      _authenticating = false;
+    }
   }
 
   void _scheduleRealtimeRefresh() {
@@ -126,7 +164,18 @@ class _MainShellScreenState extends State<MainShellScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
+    if (state == AppLifecycleState.paused) {
+      _backgroundedAt = DateTime.now();
+    } else if (state == AppLifecycleState.resumed) {
+      final pausedAt = _backgroundedAt;
+      _backgroundedAt = null;
+      if (!_isWidgetTest &&
+          widget.dependencies.settingsViewModel.state.biometricLockEnabled &&
+          pausedAt != null &&
+          DateTime.now().difference(pausedAt) > const Duration(seconds: 15)) {
+        setState(() => _locked = true);
+        unawaited(_authenticateBiometric());
+      }
       widget.dependencies.autoSyncViewModel.startListeningNotifications();
       widget.dependencies.autoSyncViewModel.consumeTappedTransactionId().then((
         id,
@@ -409,6 +458,12 @@ class _MainShellScreenState extends State<MainShellScreen>
       return body;
     }
 
+    if (_locked) {
+      return _BiometricLockScreen(
+        onUnlock: _authenticateBiometric,
+      );
+    }
+
     return Scaffold(
       body: LayoutBuilder(
         builder: (context, constraints) {
@@ -505,6 +560,61 @@ class _QuickAddOptionTile extends StatelessWidget {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _BiometricLockScreen extends StatelessWidget {
+  const _BiometricLockScreen({required this.onUnlock});
+
+  final VoidCallback onUnlock;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.xl),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(AppRadius.xl),
+                  child: Image.asset(
+                    'assets/branding/logo.png',
+                    width: 72,
+                    height: 72,
+                  ),
+                ),
+                const AppGap.md(),
+                Text(
+                  'CashFlow đang khóa',
+                  style: textTheme.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const AppGap.xs(),
+                Text(
+                  'Xác thực vân tay, khuôn mặt hoặc mã PIN thiết bị để tiếp tục.',
+                  textAlign: TextAlign.center,
+                  style: textTheme.bodyMedium?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+                const AppGap.lg(),
+                FilledButton.icon(
+                  onPressed: onUnlock,
+                  icon: const Icon(LucideIcons.fingerprintPattern),
+                  label: const Text('Mở khóa ngay'),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );

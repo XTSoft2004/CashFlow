@@ -13,6 +13,7 @@ import 'package:cash_flow/core/utils/vietqr_parser.dart';
 import 'package:cash_flow/data/services/bank_notification_bridge.dart';
 import 'package:cash_flow/data/services/google_gmail_api_service.dart';
 import 'package:cash_flow/data/services/imap_email_sync_service.dart';
+import 'package:cash_flow/data/services/learned_category_service.dart';
 import 'package:cash_flow/domain/models/cash_entry.dart';
 import 'package:cash_flow/domain/repositories/budget_repository.dart';
 import 'package:cash_flow/domain/repositories/cash_entry_repository.dart';
@@ -183,6 +184,7 @@ class AutoSyncViewModel extends ChangeNotifier {
     BankNotificationBridge? notificationBridge,
     ImapEmailSyncService? emailSyncService,
     GoogleGmailApiService? googleGmailApiService,
+    this.learnedCategoryService,
   }) : _hideAmounts = hideAmountsInNotifications,
        _bridge = notificationBridge ?? BankNotificationBridge(),
        _emailSyncService = emailSyncService ?? ImapEmailSyncService(),
@@ -192,6 +194,7 @@ class AutoSyncViewModel extends ChangeNotifier {
   final CashEntryRepository _repository;
   final BudgetRepository _budgetRepository;
   final CategoryTagRepository? categoryTagRepository;
+  final LearnedCategoryService? learnedCategoryService;
   final bool _emailAvailable;
   final bool Function()? _hideAmounts;
   final BankNotificationBridge _bridge;
@@ -1202,6 +1205,13 @@ class AutoSyncViewModel extends ChangeNotifier {
     final completesDraft = draft != null && !needsReview;
     final title = parsed.note?.trim();
     final entryTitle = title == null || title.isEmpty ? parsed.bankName : title;
+    final resolvedCategory =
+        learnedCategoryService?.suggestCategory(
+          title: entryTitle,
+          note: parsed.note,
+          raw: parsed.rawMessage,
+        ) ??
+        parsed.suggestedCategory;
     final hasDraftLocation =
         completesDraft && draft.latitude != null && draft.longitude != null;
     final loc = (duplicate != null || hasDraftLocation)
@@ -1211,7 +1221,7 @@ class AutoSyncViewModel extends ChangeNotifier {
     final entry =
         (completesDraft ? draft : null)?.copyWith(
           title: entryTitle,
-          category: parsed.suggestedCategory,
+          category: resolvedCategory,
           occurredAt: now,
           note: parsed.rawMessage,
           latitude: draft?.latitude ?? loc?.lat,
@@ -1225,7 +1235,7 @@ class AutoSyncViewModel extends ChangeNotifier {
           title: entryTitle,
           amount: parsed.amount,
           type: parsed.type,
-          category: parsed.suggestedCategory,
+          category: resolvedCategory,
           occurredAt: now,
           walletName: walletName,
           note: parsed.rawMessage,

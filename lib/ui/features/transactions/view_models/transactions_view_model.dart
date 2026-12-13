@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:cash_flow/core/utils/location_clusterer.dart';
+import 'package:cash_flow/data/services/learned_category_service.dart';
 import 'package:cash_flow/domain/models/cash_entry.dart';
 import 'package:cash_flow/domain/models/transaction_filter.dart';
 import 'package:cash_flow/domain/repositories/cash_entry_repository.dart';
@@ -111,9 +112,13 @@ class TransactionsState {
 }
 
 class TransactionsViewModel extends ChangeNotifier {
-  TransactionsViewModel({required this._repository});
+  TransactionsViewModel({
+    required this._repository,
+    this.learnedCategoryService,
+  });
 
   final CashEntryRepository _repository;
+  final LearnedCategoryService? learnedCategoryService;
 
   TransactionsState _state = TransactionsState(selectedDay: DateTime.now());
   TransactionsState get state => _state;
@@ -144,7 +149,14 @@ class TransactionsViewModel extends ChangeNotifier {
   Future<void> addEntry(CashEntry entry) async {
     final result = await _repository.addEntry(entry);
     await result.when(
-      ok: (_) => load(),
+      ok: (_) async {
+        await learnedCategoryService?.learn(
+          title: entry.title,
+          note: entry.note,
+          category: entry.category,
+        );
+        await load();
+      },
       err: (err) async => _emit(_state.copyWith(errorMessage: err.toString())),
     );
   }
@@ -152,7 +164,14 @@ class TransactionsViewModel extends ChangeNotifier {
   Future<void> updateEntry(CashEntry entry) async {
     final result = await _repository.updateEntry(entry);
     await result.when(
-      ok: (_) => load(),
+      ok: (_) async {
+        await learnedCategoryService?.learn(
+          title: entry.title,
+          note: entry.note,
+          category: entry.category,
+        );
+        await load();
+      },
       err: (err) async => _emit(_state.copyWith(errorMessage: err.toString())),
     );
   }

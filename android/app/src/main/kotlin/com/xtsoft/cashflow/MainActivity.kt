@@ -16,6 +16,7 @@ import android.os.Build
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.provider.MediaStore
 import android.provider.Settings
 import androidx.core.app.ActivityCompat
@@ -23,13 +24,13 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
-import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 
-class MainActivity : FlutterActivity() {
+class MainActivity : FlutterFragmentActivity() {
     private val methodChannelName = "com.xtsoft.cashflow/notifications"
     private val eventChannelName = "com.xtsoft.cashflow/notification_stream"
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -179,6 +180,42 @@ class MainActivity : FlutterActivity() {
                         val payload = call.arguments as? Map<String, Any?> ?: emptyMap()
                         CashFlowWidgetUpdater.saveAndRefresh(applicationContext, payload)
                         result.success(true)
+                    }
+                    "isIgnoringBatteryOptimizations" -> {
+                        val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+                        val ignoring = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                            pm.isIgnoringBatteryOptimizations(packageName)
+                        } else {
+                            true
+                        }
+                        result.success(ignoring)
+                    }
+                    "requestIgnoreBatteryOptimizations" -> {
+                        val launched = runCatching {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                                val intent = Intent(
+                                    Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                                    Uri.parse("package:$packageName"),
+                                ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+                                startActivity(intent)
+                                true
+                            } else {
+                                true
+                            }
+                        }.getOrElse {
+                            runCatching {
+                                startActivity(
+                                    Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
+                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    },
+                                )
+                                true
+                            }.getOrDefault(false)
+                        }
+                        result.success(launched)
+                    }
+                    "getDeviceBrand" -> {
+                        result.success(Build.MANUFACTURER.orEmpty().lowercase())
                     }
                     else -> result.notImplemented()
                 }
