@@ -26,6 +26,8 @@ import 'package:cash_flow/ui/features/onboarding/views/permission_checklist_scre
 import 'package:cash_flow/ui/features/onboarding/views/splash_screen.dart';
 import 'package:cash_flow/ui/features/settings/view_models/settings_view_model.dart';
 import 'package:cash_flow/ui/features/transactions/view_models/transactions_view_model.dart';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -472,9 +474,7 @@ void main() {
 
       await tester.tap(find.text('Tổng quan'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Quét VietQR'));
-      await tester.pumpAndSettle();
-      expect(find.text('Quét QR & Chuyển'), findsOneWidget);
+      expect(find.text('Số dư ròng'), findsOneWidget);
     }, variant: const TargetPlatformVariant({TargetPlatform.iOS}));
 
     testWidgets('BudgetManagerScreen and Category limit CRUD persist and display', (
@@ -529,13 +529,104 @@ void main() {
       expect(settingsVm.state.walletBalances['Vietcombank'], 25000000);
       expect(settingsVm.state.walletBalances['Techcombank'], -7500000);
       expect(settingsVm.state.walletBalances['MoMo'], -1250000);
-      expect(settingsVm.state.exportCsv(), contains('Monthly Salary'));
+      final csv = settingsVm.state.exportCsv();
+      expect(csv, contains('Monthly Salary'));
+      expect(csv, contains('maps_url'));
+      expect(csv, contains('photo_paths'));
+      expect(csv, contains('photos_base64'));
+      expect(csv, contains('tags'));
+      expect(csv, contains('source'));
+
+      final richState = SettingsState(
+        entries: [
+          CashEntry(
+            id: 'csv-1',
+            title: 'Cà phê, bánh "ngọt"',
+            amount: 45000,
+            type: CashEntryType.expense,
+            category: 'Food',
+            occurredAt: DateTime(2026, 12, 14, 9, 30),
+            locationName: 'Quận 1, TP.HCM',
+            latitude: 10.7769,
+            longitude: 106.7009,
+            photoPaths: const ['/tmp/a.jpg', '/tmp/b.jpg'],
+            tags: const ['sáng', 'cafe'],
+            source: CashEntrySource.vietQr,
+            isPending: true,
+            note: 'Ghi chú, có dấu phẩy',
+          ),
+        ],
+      );
+      final richCsv = richState.exportCsv();
+      expect(richCsv, contains('"Cà phê, bánh ""ngọt"""'));
+      expect(richCsv, contains('https://maps.google.com/?q=10.7769,106.7009'));
+      expect(richCsv, contains('2,/tmp/a.jpg;/tmp/b.jpg'));
+      expect(richCsv, contains('vietQr,true'));
+      expect(richCsv, contains('sáng;cafe'));
 
       await txVm.load();
       final updated = txVm.state.allEntries.first.copyWith(amount: 26000000);
       await txVm.updateEntry(updated);
       await settingsVm.load();
       expect(settingsVm.state.walletBalances['Vietcombank'], 26000000);
+
+      // Round-trip export -> import with Base64 photo restoration & dedup
+      final tempDir = Directory.systemTemp.createTempSync('cf_csv_test_');
+      addTearDown(() => tempDir.deleteSync(recursive: true));
+      final srcPhoto = File('${tempDir.path}/receipt.png')
+        ..writeAsBytesSync([137, 80, 78, 71, 1, 2, 3, 4]);
+      final exportState = SettingsState(
+        entries: [
+          CashEntry(
+            id: 'rt-1',
+            title: 'Ăn trưa, "Bún chả"',
+            amount: 55000,
+            type: CashEntryType.expense,
+            category: 'Food',
+            occurredAt: DateTime(2026, 12, 14, 12, 15),
+            locationName: 'Hoàn Kiếm, Hà Nội',
+            latitude: 21.0285,
+            longitude: 105.8542,
+            photoPaths: [srcPhoto.path],
+            tags: const ['trưa', 'quán quen'],
+            source: CashEntrySource.manual,
+            note: 'Có nước\nmiễn phí',
+          ),
+        ],
+      );
+      final exported = exportState.exportCsv();
+      expect(exported, contains('png:'));
+
+      final restoreDir = '${tempDir.path}/restored';
+      final importRes = await settingsVm.importCsv(
+        exported,
+        photoOutputDir: restoreDir,
+      );
+      expect(importRes.imported, 1);
+      expect(importRes.skipped, 0);
+
+      final restored = settingsVm.state.entries.firstWhere(
+        (e) => e.id == 'rt-1',
+      );
+      expect(restored.title, 'Ăn trưa, "Bún chả"');
+      expect(restored.latitude, 21.0285);
+      expect(restored.longitude, 105.8542);
+      expect(restored.locationName, 'Hoàn Kiếm, Hà Nội');
+      expect(restored.tags, ['trưa', 'quán quen']);
+      expect(restored.note, 'Có nước\nmiễn phí');
+      expect(restored.photoPaths.length, 1);
+      expect(File(restored.photoPaths.first).existsSync(), isTrue);
+      expect(
+        File(restored.photoPaths.first).readAsBytesSync(),
+        [137, 80, 78, 71, 1, 2, 3, 4],
+      );
+
+      final dupRes = await settingsVm.importCsv(
+        exported,
+        photoOutputDir: restoreDir,
+      );
+      expect(dupRes.imported, 0);
+      expect(dupRes.skipped, 1);
     });
   });
 

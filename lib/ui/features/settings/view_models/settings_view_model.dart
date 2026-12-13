@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:cash_flow/core/utils/cash_entry_csv.dart';
 import 'package:cash_flow/data/services/app_settings_storage.dart';
 import 'package:cash_flow/domain/models/cash_entry.dart';
 import 'package:cash_flow/domain/repositories/cash_entry_repository.dart';
@@ -36,22 +37,8 @@ class SettingsState {
     return map;
   }
 
-  /// Exports all transactions in CSV format.
-  String exportCsv() {
-    final buffer = StringBuffer(
-      'id,title,amount,type,category,wallet,occurred_at,location,note\n',
-    );
-    for (final e in entries) {
-      final safeTitle = e.title.replaceAll(',', ' ');
-      final safeLoc = (e.locationName ?? '').replaceAll(',', ' ');
-      final safeNote = (e.note ?? '').replaceAll(',', ' ');
-      buffer.writeln(
-        '${e.id},$safeTitle,${e.amount},${e.type.name},${e.category},'
-        '${e.walletName},${e.occurredAt.toIso8601String()},$safeLoc,$safeNote',
-      );
-    }
-    return buffer.toString();
-  }
+  /// Exports all transactions in RFC 4180 CSV format with embedded Base64 photos.
+  String exportCsv() => CashEntryCsv.export(entries);
 
   SettingsState copyWith({
     List<CashEntry>? entries,
@@ -131,6 +118,55 @@ class SettingsViewModel extends ChangeNotifier {
     }
     await refreshEntries();
     return deleted;
+  }
+
+  /// Imports transactions from a CSV exported by [SettingsState.exportCsv],
+  /// restoring embedded Base64 photos into [photoOutputDir] and skipping
+  /// existing entry IDs. Reports `(current, total)` via [onProgress].
+  Future<({int imported, int skipped})> importCsv(
+    String csvContent, {
+    String? photoOutputDir,
+    void Function(int current, int total)? onProgress,
+  }) async {
+    final parsed = CashEntryCsv.parse(
+      csvContent,
+      photoOutputDir: photoOutputDir,
+    );
+    if (parsed.isEmpty) return (imported: 0, skipped: 0);
+
+    final existingRes = await _repository.fetchEntries();
+    final existingIds = existingRes.when(
+      ok: (list) => list.map((e) => e.id).toSet(),
+      err: (_) => _state.entries.map((e) => e.id).toSet(),
+    );
+
+    var imported = 0;
+    var skipped = 0;
+    final total = parsed.length;
+    onProgress?.call(0, total);
+    for (var i = 0; i < total; i++) {
+      final entry = parsed[i];
+      if (existingIds.contains(entry.id)) {
+        skipped++;
+      } else {
+        final addRes = await _repository.addEntry(entry);
+        addRes.when(
+          ok: (_) {
+            existingIds.add(entry.id);
+            imported++;
+          },
+          err: (_) => skipped++,
+        );
+      }
+      onProgress?.call(i + 1, total);
+      if (i % 5 == 4) {
+        await Future<void>.delayed(Duration.zero);
+      }
+    }
+    if (imported > 0) {
+      await refreshEntries();
+    }
+    return (imported: imported, skipped: skipped);
   }
 
   void toggleBiometric(bool value) {

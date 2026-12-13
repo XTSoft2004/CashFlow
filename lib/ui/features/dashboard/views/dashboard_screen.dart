@@ -62,14 +62,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
         title: 'CashFlow',
         subtitle: 'Tháng ${now.month} · ${now.year}',
         showBrandMark: true,
-        actions: [
-          if (widget.onOpenAutoSync != null)
-            CashFlowHeaderAction(
-              icon: LucideIcons.qrCode,
-              tooltip: 'Quét VietQR',
-              onPressed: widget.onOpenAutoSync!,
-            ),
-        ],
       ),
       body: ListenableBuilder(
         listenable: widget.viewModel,

@@ -41,6 +41,9 @@ class MainActivity : FlutterFragmentActivity() {
     private var pendingPermissionResult: MethodChannel.Result? = null
     private var pendingPermissionRequestCode: Int = 0
     private var pendingVoiceResult: MethodChannel.Result? = null
+    private var pendingSaveCsvResult: MethodChannel.Result? = null
+    private var pendingSaveCsvContent: String? = null
+    private var pendingPickCsvResult: MethodChannel.Result? = null
 
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
@@ -227,6 +230,14 @@ class MainActivity : FlutterFragmentActivity() {
                     }
                     "startVoiceInput" -> {
                         startVoiceInput(result)
+                    }
+                    "saveCsvFile" -> {
+                        val fileName = call.argument<String>("fileName") ?: "CashFlow-backup.csv"
+                        val content = call.argument<String>("content") ?: ""
+                        saveCsvFile(fileName, content, result)
+                    }
+                    "pickCsvFile" -> {
+                        pickCsvFile(result)
                     }
                     else -> result.notImplemented()
                 }
@@ -489,6 +500,53 @@ class MainActivity : FlutterFragmentActivity() {
         }
     }
 
+    private fun saveCsvFile(
+        fileName: String,
+        content: String,
+        result: MethodChannel.Result,
+    ) {
+        pendingSaveCsvResult?.success(false)
+        pendingSaveCsvResult = result
+        pendingSaveCsvContent = content
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "text/csv"
+            putExtra(Intent.EXTRA_TITLE, fileName)
+        }
+        val launched = runCatching {
+            @Suppress("DEPRECATION")
+            startActivityForResult(intent, 9403)
+            true
+        }.getOrDefault(false)
+        if (!launched) {
+            pendingSaveCsvResult = null
+            pendingSaveCsvContent = null
+            result.success(false)
+        }
+    }
+
+    private fun pickCsvFile(result: MethodChannel.Result) {
+        pendingPickCsvResult?.success(null)
+        pendingPickCsvResult = result
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            putExtra(
+                Intent.EXTRA_MIME_TYPES,
+                arrayOf("text/csv", "text/comma-separated-values", "text/plain", "application/csv"),
+            )
+        }
+        val launched = runCatching {
+            @Suppress("DEPRECATION")
+            startActivityForResult(intent, 9404)
+            true
+        }.getOrDefault(false)
+        if (!launched) {
+            pendingPickCsvResult = null
+            result.success(null)
+        }
+    }
+
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         @Suppress("DEPRECATION")
@@ -501,6 +559,37 @@ class MainActivity : FlutterFragmentActivity() {
             }
             pendingVoiceResult?.success(text)
             pendingVoiceResult = null
+        } else if (requestCode == 9403 && pendingSaveCsvResult != null) {
+            val uri = if (resultCode == RESULT_OK) data?.data else null
+            val content = pendingSaveCsvContent
+            val callback = pendingSaveCsvResult
+            pendingSaveCsvResult = null
+            pendingSaveCsvContent = null
+            if (uri != null && content != null) {
+                val ok = runCatching {
+                    contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write("\uFEFF$content".toByteArray(Charsets.UTF_8))
+                        out.flush()
+                    } != null
+                }.getOrDefault(false)
+                callback?.success(ok)
+            } else {
+                callback?.success(false)
+            }
+        } else if (requestCode == 9404 && pendingPickCsvResult != null) {
+            val uri = if (resultCode == RESULT_OK) data?.data else null
+            val callback = pendingPickCsvResult
+            pendingPickCsvResult = null
+            if (uri != null) {
+                val text = runCatching {
+                    contentResolver.openInputStream(uri)
+                        ?.bufferedReader(Charsets.UTF_8)
+                        ?.use { it.readText() }
+                }.getOrNull()
+                callback?.success(text)
+            } else {
+                callback?.success(null)
+            }
         }
     }
 

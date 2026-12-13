@@ -1,15 +1,18 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:path/path.dart' as p;
+import 'package:sqflite/sqflite.dart';
 import 'package:cash_flow/core/theme/app_colors.dart';
 import 'package:cash_flow/core/theme/app_tokens.dart';
 import 'package:cash_flow/core/utils/bank_notification_parser.dart';
 import 'package:cash_flow/core/utils/currency_formatter.dart';
 import 'package:cash_flow/data/services/template_service.dart';
-import 'package:cash_flow/domain/models/cash_entry.dart';
 import 'package:cash_flow/domain/repositories/category_tag_repository.dart';
-import 'package:cash_flow/ui/components/atoms/app_badge.dart';
 import 'package:cash_flow/ui/components/atoms/app_gap.dart';
+import 'package:cash_flow/ui/components/atoms/app_progress_bar.dart';
 import 'package:cash_flow/ui/components/atoms/app_switch.dart';
 import 'package:cash_flow/ui/components/atoms/wallet_avatar.dart';
 import 'package:cash_flow/ui/components/molecules/app_card.dart';
@@ -18,11 +21,9 @@ import 'package:cash_flow/ui/components/organisms/cashflow_header.dart';
 import 'package:cash_flow/ui/components/organisms/section_header.dart';
 import 'package:cash_flow/ui/features/analytics/view_models/analytics_view_model.dart';
 import 'package:cash_flow/ui/features/auto_sync/view_models/auto_sync_view_model.dart';
-import 'package:cash_flow/ui/features/auto_sync/views/auto_sync_screen.dart';
 import 'package:cash_flow/ui/features/settings/view_models/settings_view_model.dart';
 import 'package:cash_flow/ui/features/settings/views/budget_manager_screen.dart';
 import 'package:cash_flow/ui/features/settings/views/category_tag_manager_screen.dart';
-import 'package:cash_flow/ui/features/settings/views/templates_manager_screen.dart';
 
 class SettingsWalletsScreen extends StatefulWidget {
   const SettingsWalletsScreen({
@@ -87,20 +88,97 @@ class _SettingsWalletsScreenState extends State<SettingsWalletsScreen> {
     );
   }
 
+  static const _fileChannel = MethodChannel('com.xtsoft.cashflow/notifications');
+
+  Future<void> _exportCsvToFile(String csv) async {
+    final now = DateTime.now();
+    final dateTag =
+        '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+    final fileName = 'CashFlow-backup-$dateTag.csv';
+
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      try {
+        final saved = await _fileChannel.invokeMethod<bool>('saveCsvFile', {
+          'fileName': fileName,
+          'content': csv,
+        });
+        if (!mounted) return;
+        if (saved == true) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Đã lưu file $fileName thành công.')),
+          );
+        }
+        return;
+      } on MissingPluginException {
+        // Fall back to dialog preview when running in tests/non-Android hosts.
+      }
+    }
+    if (!mounted) return;
+    _showCsvExport(csv);
+  }
+
   void _showCsvExport(String csv) {
     showDialog<void>(
       context: context,
       builder: (ctx) => AppDialog(
         title: 'Xuất dữ liệu CSV',
         icon: LucideIcons.fileSpreadsheet,
-        content: SelectableText(csv, style: Theme.of(ctx).textTheme.bodySmall),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 320),
+          child: SingleChildScrollView(
+            child: SelectableText(
+              csv,
+              style: Theme.of(ctx).textTheme.bodySmall,
+            ),
+          ),
+        ),
         actions: [
           AppDialogAction(
             label: 'Đóng',
-            isPrimary: true,
             onPressed: () => Navigator.of(ctx).pop(),
           ),
+          AppDialogAction(
+            label: 'Sao chép CSV',
+            isPrimary: true,
+            onPressed: () async {
+              final messenger = ScaffoldMessenger.of(context);
+              await Clipboard.setData(ClipboardData(text: csv));
+              if (!ctx.mounted) return;
+              Navigator.of(ctx).pop();
+              messenger.showSnackBar(
+                const SnackBar(
+                  content: Text('Đã sao chép dữ liệu CSV đầy đủ vào bộ nhớ tạm.'),
+                ),
+              );
+            },
+          ),
         ],
+      ),
+    );
+  }
+
+  Future<void> _showCsvImportDialog() async {
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => _CsvImportDialog(
+        onPickFile: () async {
+          try {
+            return await _fileChannel.invokeMethod<String>('pickCsvFile');
+          } on MissingPluginException {
+            return null;
+          }
+        },
+        onImport: (csvText, onProgress) async {
+          final photoDir = kIsWeb
+              ? null
+              : p.join(await getDatabasesPath(), 'cashflow_imported_photos');
+          return widget.viewModel.importCsv(
+            csvText,
+            photoOutputDir: photoDir,
+            onProgress: onProgress,
+          );
+        },
       ),
     );
   }
@@ -424,64 +502,18 @@ class _SettingsWalletsScreenState extends State<SettingsWalletsScreen> {
               child: Column(
                 children: [
                   _SettingsNavTile(
-                    icon: LucideIcons.repeat,
-                    title: 'Mẫu & Giao dịch định kỳ',
-                    subtitle:
-                        'Quản lý mẫu ghi nhanh 1 chạm và lịch lặp tự động',
-                    trailing: widget.templateService == null
-                        ? null
-                        : AppBadge(
-                            label:
-                                '${widget.templateService!.templates.length}',
-                          ),
-                    onTap: widget.templateService == null
-                        ? null
-                        : () => Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => TemplatesManagerScreen(
-                                templateService: widget.templateService!,
-                                onLogTemplate: (t) async {
-                                  await widget.viewModel.repository.addEntry(
-                                    CashEntry(
-                                      id: 'tpl-${DateTime.now().microsecondsSinceEpoch}',
-                                      title: t.title,
-                                      amount: t.amount,
-                                      type: t.type,
-                                      category: t.category,
-                                      occurredAt: DateTime.now(),
-                                      walletName: t.walletName,
-                                      note: t.note,
-                                      source: CashEntrySource.manual,
-                                    ),
-                                  );
-                                },
-                              ),
-                            ),
-                          ),
+                    icon: LucideIcons.upload,
+                    title: 'Nhập dữ liệu CSV',
+                    subtitle: 'Khôi phục giao dịch & ảnh từ CSV đã xuất',
+                    onTap: _showCsvImportDialog,
                   ),
                   const Divider(),
                   _SettingsNavTile(
                     icon: LucideIcons.download,
                     title: 'Xuất dữ liệu CSV',
-                    subtitle: '${state.entries.length} giao dịch đã lưu',
-                    onTap: () => _showCsvExport(state.exportCsv()),
-                  ),
-                  const Divider(),
-                  _SettingsNavTile(
-                    icon: LucideIcons.mail,
-                    title: 'Đồng bộ Gmail',
                     subtitle:
-                        'Tự động đọc email Timo, MoMo, ngân hàng qua IMAP',
-                    trailing: const AppBadge(label: 'Sẵn sàng'),
-                    onTap: widget.autoSyncViewModel == null
-                        ? null
-                        : () => Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => AutoSyncScreen(
-                                viewModel: widget.autoSyncViewModel!,
-                              ),
-                            ),
-                          ),
+                        '${state.entries.length} giao dịch · Lưu file .csv kèm ảnh Base64',
+                    onTap: () => _exportCsvToFile(state.exportCsv()),
                   ),
                   const Divider(),
                   _SettingsNavTile(
@@ -557,7 +589,7 @@ class _SettingsWalletsScreenState extends State<SettingsWalletsScreen> {
 
               if (useUnifiedScroll) {
                 return ListView(
-                  padding: const EdgeInsets.only(bottom: 88),
+                  padding: const EdgeInsets.only(bottom: AppSpacing.lg),
                   children: [
                     walletsSection,
                     Padding(
@@ -582,7 +614,7 @@ class _SettingsWalletsScreenState extends State<SettingsWalletsScreen> {
                         AppSpacing.md,
                         AppSpacing.xs,
                         AppSpacing.md,
-                        88,
+                        AppSpacing.lg,
                       ),
                       children: settingsItems,
                     ),
@@ -602,7 +634,6 @@ class _SettingsNavTile extends StatelessWidget {
     required this.icon,
     required this.title,
     this.subtitle,
-    this.trailing,
     this.tintColor,
     this.onTap,
   });
@@ -610,7 +641,6 @@ class _SettingsNavTile extends StatelessWidget {
   final IconData icon;
   final String title;
   final String? subtitle;
-  final Widget? trailing;
   final Color? tintColor;
   final VoidCallback? onTap;
 
@@ -652,11 +682,8 @@ class _SettingsNavTile extends StatelessWidget {
               ),
             ),
             const AppGap.xs(),
-            if (trailing != null)
-              Flexible(child: trailing!)
-            else
-              Icon(
-                LucideIcons.chevronRight,
+            Icon(
+              LucideIcons.chevronRight,
                 size: 18,
                 color: scheme.onSurfaceVariant,
               ),
@@ -701,6 +728,167 @@ class _SettingsSwitchTile extends StatelessWidget {
           AppSwitch(value: value, onChanged: onChanged),
         ],
       ),
+    );
+  }
+}
+
+class _CsvImportDialog extends StatefulWidget {
+  const _CsvImportDialog({
+    required this.onPickFile,
+    required this.onImport,
+  });
+
+  final Future<String?> Function() onPickFile;
+  final Future<({int imported, int skipped})> Function(
+    String csvText,
+    void Function(int current, int total) onProgress,
+  ) onImport;
+
+  @override
+  State<_CsvImportDialog> createState() => _CsvImportDialogState();
+}
+
+class _CsvImportDialogState extends State<_CsvImportDialog> {
+  bool _isWorking = false;
+  bool _isReadingFile = false;
+  int _current = 0;
+  int _total = 0;
+  String? _statusText;
+  String? _errorText;
+
+  Future<void> _pickAndImport() async {
+    setState(() {
+      _isWorking = true;
+      _isReadingFile = true;
+      _current = 0;
+      _total = 0;
+      _statusText = 'Đang chọn và đọc file backup...';
+      _errorText = null;
+    });
+
+    final csvText = await widget.onPickFile();
+    if (!mounted) return;
+    if (csvText == null || csvText.trim().isEmpty) {
+      setState(() {
+        _isWorking = false;
+        _isReadingFile = false;
+        _statusText = null;
+      });
+      return;
+    }
+
+    setState(() {
+      _isReadingFile = false;
+      _statusText = 'Đang giải mã ảnh & khôi phục dữ liệu...';
+    });
+
+    final result = await widget.onImport(csvText, (current, total) {
+      if (!mounted) return;
+      setState(() {
+        _current = current;
+        _total = total;
+        _statusText = 'Đang khôi phục giao dịch ($current / $total)...';
+      });
+    });
+
+    if (!mounted) return;
+    if (result.imported == 0 && result.skipped == 0) {
+      setState(() {
+        _isWorking = false;
+        _statusText = null;
+        _errorText = 'Không đọc được giao dịch hợp lệ nào từ file đã chọn.';
+      });
+      return;
+    }
+
+    setState(() {
+      _isWorking = false;
+      _current = _total;
+      _statusText =
+          'Hoàn tất! Đã nhập ${result.imported} giao dịch'
+          '${result.skipped > 0 ? ' (bỏ qua ${result.skipped} trùng lặp)' : ''}.';
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final ratio = _total > 0 ? (_current / _total).clamp(0.0, 1.0) : 0.0;
+    final pct = (ratio * 100).round();
+
+    return AppDialog(
+      title: 'Khôi phục dữ liệu CSV',
+      icon: LucideIcons.upload,
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (!_isWorking && _statusText == null)
+            Text(
+              'Chọn file backup .csv đã xuất trước đó để khôi phục toàn bộ giao dịch, vị trí và ảnh đính kèm.',
+              style: textTheme.bodySmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          if (_isWorking || _statusText != null) ...[
+            Text(
+              _statusText ?? '',
+              style: textTheme.bodySmall?.copyWith(
+                fontWeight: FontWeight.w600,
+                color: scheme.onSurface,
+              ),
+            ),
+            const AppGap.sm(),
+            if (_isReadingFile || _total == 0 && _isWorking)
+              const ClipRRect(
+                borderRadius: AppRadius.chip,
+                child: LinearProgressIndicator(minHeight: 6),
+              )
+            else ...[
+              AppProgressBar(
+                value: ratio,
+                height: 8,
+                color: AppColors.incomeFor(context),
+              ),
+              const AppGap.xs(),
+              Align(
+                alignment: Alignment.centerRight,
+                child: Text(
+                  '$pct%',
+                  style: textTheme.labelSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.incomeFor(context),
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+            ],
+          ],
+          if (_errorText != null) ...[
+            const AppGap.xs(),
+            Text(
+              _errorText!,
+              style: textTheme.bodySmall?.copyWith(
+                color: AppColors.expenseFor(context),
+              ),
+            ),
+          ],
+        ],
+      ),
+      actions: [
+        if (!_isWorking)
+          AppDialogAction(
+            label: _statusText != null ? 'Đóng' : 'Hủy',
+            onPressed: () => Navigator.of(context).pop(),
+          ),
+        if (!_isWorking && _statusText == null)
+          AppDialogAction(
+            label: 'Chọn file backup',
+            isPrimary: true,
+            onPressed: _pickAndImport,
+          ),
+      ],
     );
   }
 }
