@@ -2,7 +2,7 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/widget_bg_dark"
+    android:background="@drawable/widget_bg_light"
     android:gravity="center_vertical"
     android:orientation="horizontal"
     android:padding="10dp">
@@ -13,7 +13,7 @@
         android:layout_height="match_parent"
         android:layout_marginEnd="6dp"
         android:layout_weight="1"
-        android:background="@drawable/widget_pill_dark"
+        android:background="@drawable/widget_pill_soft"
         android:gravity="center"
         android:orientation="horizontal"
         android:padding="6dp">
@@ -22,7 +22,8 @@
             android:layout_width="18dp"
             android:layout_height="18dp"
             android:contentDescription="@null"
-            android:src="@drawable/ic_widget_add" />
+            android:src="@drawable/ic_widget_add"
+            android:tint="#0B8765" />
 
         <TextView
             android:layout_width="wrap_content"
@@ -31,7 +32,7 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:text="Nhập tay"
-            android:textColor="#FFFFFF"
+            android:textColor="#0F172A"
             android:textSize="12sp"
             android:textStyle="bold" />
     </LinearLayout>
@@ -70,7 +71,7 @@
         android:layout_width="0dp"
         android:layout_height="match_parent"
         android:layout_weight="1"
-        android:background="@drawable/widget_pill_dark"
+        android:background="@drawable/widget_pill_soft"
         android:gravity="center"
         android:orientation="horizontal"
         android:padding="6dp">
@@ -79,7 +80,8 @@
             android:layout_width="18dp"
             android:layout_height="18dp"
             android:contentDescription="@null"
-            android:src="@drawable/ic_widget_history" />
+            android:src="@drawable/ic_widget_history"
+            android:tint="#475569" />
 
         <TextView
             android:layout_width="wrap_content"
@@ -88,7 +90,7 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:text="Lịch sử"
-            android:textColor="#E2E8F0"
+            android:textColor="#0F172A"
             android:textSize="12sp"
             android:textStyle="bold" />
     </LinearLayout>

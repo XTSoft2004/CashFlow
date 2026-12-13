@@ -167,7 +167,7 @@ object CashFlowWidgetUpdater {
         views.setTextViewText(R.id.widget_month_net, "$netPrefix${formatVnd(kotlin.math.abs(monthNet))}")
         views.setTextColor(
             R.id.widget_month_net,
-            Color.parseColor(if (monthNet >= 0) "#34D399" else "#FB7185"),
+            Color.parseColor(if (monthNet >= 0) "#059669" else "#E11D48"),
         )
         views.setTextViewText(R.id.widget_month_income, "+${formatVnd(monthInc)}")
         views.setTextViewText(R.id.widget_month_expense, "-${formatVnd(monthExp)}")
@@ -206,7 +206,7 @@ object CashFlowWidgetUpdater {
             views.setTextViewText(R.id.widget_budget_remaining, remainingText)
             views.setTextColor(
                 R.id.widget_budget_percent,
-                Color.parseColor(if (remaining >= 0) "#0F766E" else "#E11D48"),
+                Color.parseColor(if (remaining >= 0) "#0B8765" else "#E11D48"),
             )
         } else {
             views.setProgressBar(R.id.widget_budget_bar, 100, 0, false)
@@ -447,7 +447,7 @@ private class RecentTransactionsRemoteViewsFactory(
 
         if (totalCount > 3) {
             val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.parseColor("#0F766E")
+                color = Color.parseColor("#0B8765")
             }
             val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.WHITE
