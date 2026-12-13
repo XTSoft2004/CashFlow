@@ -60,7 +60,7 @@ abstract final class AppTheme {
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
           borderRadius: AppRadius.card,
-          side: BorderSide(color: borderColor),
+          side: BorderSide(color: borderColor.withValues(alpha: 0.75)),
         ),
       ),
       appBarTheme: AppBarTheme(
@@ -119,11 +119,11 @@ abstract final class AppTheme {
         fillColor: softBg,
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppRadius.md),
-          borderSide: BorderSide(color: borderColor),
+          borderSide: BorderSide(color: borderColor.withValues(alpha: 0.75)),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppRadius.md),
-          borderSide: BorderSide(color: borderColor),
+          borderSide: BorderSide(color: borderColor.withValues(alpha: 0.75)),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppRadius.md),

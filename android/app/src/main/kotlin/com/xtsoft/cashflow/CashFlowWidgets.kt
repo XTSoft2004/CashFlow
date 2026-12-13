@@ -172,6 +172,39 @@ object CashFlowWidgetUpdater {
         views.setTextViewText(R.id.widget_month_income, "+${formatVnd(monthInc)}")
         views.setTextViewText(R.id.widget_month_expense, "-${formatVnd(monthExp)}")
 
+        val limit = if (data.has("monthlyBudgetLimit")) data.optLong("monthlyBudgetLimit", 0L) else 0L
+        if (limit > 0L) {
+            val remaining = limit - monthExp
+            val rawPct = ((monthExp * 100L) / limit).toInt()
+            val statusText = if (remaining >= 0) {
+                "Hạn mức · Còn ${formatVnd(remaining)}"
+            } else {
+                "Hạn mức · Vượt ${formatVnd(kotlin.math.abs(remaining))}"
+            }
+            views.setTextViewText(R.id.widget_month_status_label, statusText)
+            views.setTextViewText(R.id.widget_month_status_value, "$rawPct%")
+            views.setTextColor(
+                R.id.widget_month_status_value,
+                Color.parseColor(if (remaining >= 0) "#0B8765" else "#E11D48"),
+            )
+            views.setProgressBar(R.id.widget_month_progress, 100, rawPct.coerceIn(0, 100), false)
+        } else {
+            val todayExp = data.optLong("todayExpense", 0L)
+            val todayCnt = data.optInt("todayCount", 0)
+            val totalFlow = monthInc + monthExp
+            val incPct = if (totalFlow > 0L) ((monthInc * 100L) / totalFlow).toInt() else 0
+            views.setTextViewText(
+                R.id.widget_month_status_label,
+                "Hôm nay: -${formatVnd(todayExp)} ($todayCnt GD)",
+            )
+            views.setTextViewText(
+                R.id.widget_month_status_value,
+                if (totalFlow > 0L) "Thu $incPct%" else "--",
+            )
+            views.setTextColor(R.id.widget_month_status_value, Color.parseColor("#0B8765"))
+            views.setProgressBar(R.id.widget_month_progress, 100, incPct.coerceIn(0, 100), false)
+        }
+
         views.setOnClickPendingIntent(
             R.id.widget_month_root,
             actionPendingIntent(context, "open_dashboard", widgetId * 10 + 3),

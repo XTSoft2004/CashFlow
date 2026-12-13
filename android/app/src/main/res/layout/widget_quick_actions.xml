@@ -61,7 +61,7 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:text="Quét QR"
-            android:textColor="#FFFFFF"
+            android:textColor="#FAFCFB"
             android:textSize="12sp"
             android:textStyle="bold" />
     </LinearLayout>

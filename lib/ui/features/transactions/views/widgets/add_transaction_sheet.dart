@@ -1477,7 +1477,7 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
                 padding: const EdgeInsets.symmetric(vertical: 8),
                 decoration: BoxDecoration(
                   color: selected
-                      ? (isLight ? Colors.white : AppColors.darkCard)
+                      ? AppColors.lightCard
                       : Colors.transparent,
                   borderRadius: BorderRadius.circular(AppRadius.sm),
                   boxShadow: selected ? AppShadows.subtle(isLight) : null,

@@ -32,8 +32,12 @@ class AppCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: backgroundColor ?? defaultBg,
         borderRadius: BorderRadius.circular(AppRadius.lg),
-        border: Border.all(color: borderColor ?? defaultBorder),
-        boxShadow: elevated ? AppShadows.subtle(isLight) : null,
+        border: Border.all(
+          color: (borderColor ?? defaultBorder).withValues(alpha: 0.75),
+        ),
+        boxShadow: elevated
+            ? AppShadows.elevated(isLight)
+            : AppShadows.card(isLight),
       ),
       child: Material(
         color: Colors.transparent,

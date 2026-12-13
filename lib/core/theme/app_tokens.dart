@@ -17,11 +17,11 @@ abstract final class AppSpacing {
 }
 
 abstract final class AppRadius {
-  static const double sm = 6;
-  static const double md = 10;
-  static const double lg = 14;
-  static const double xl = 18;
-  static const double hero = 16;
+  static const double sm = 8;
+  static const double md = 12;
+  static const double lg = 16;
+  static const double xl = 20;
+  static const double hero = 20;
   static const double pill = 999;
 
   static const BorderRadius card = BorderRadius.all(Radius.circular(lg));
@@ -52,7 +52,15 @@ abstract final class AppShadows {
           ),
         ];
 
-  static List<BoxShadow> card(bool isLight) => const [];
+  static List<BoxShadow> card(bool isLight) => isLight
+      ? const [
+          BoxShadow(
+            color: Color(0x0D0B3B31),
+            blurRadius: 12,
+            offset: Offset(0, 4),
+          ),
+        ]
+      : const [];
 
   static List<BoxShadow> elevated(bool isLight) => isLight
       ? const [

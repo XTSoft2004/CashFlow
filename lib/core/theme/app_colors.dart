@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-/// CashFlow Signature Palette ("Porcelain Mint & Vibrant Jade"):
-/// Single youthful, modern fintech theme with crisp contrast (WCAG AA >= 4.5:1).
+/// CashFlow Signature Palette ("Layered Sage & Deep Emerald"):
+/// Distinct sage-mint canvas with crisp porcelain cards and deep emerald hero depth.
 abstract final class AppColors {
   // Brand & Primary Accent (Vibrant Jade)
   static const Color seed = Color(0xFF0B8765);
   static const Color seedDark = Color(0xFF34D399);
-  static const Color secondary = Color(0xFF6366F1);
+  static const Color secondary = Color(0xFF0B8765);
 
   // Semantic status (fresh, modern high-contrast)
   static const Color income = Color(0xFF059669);
@@ -17,11 +17,11 @@ abstract final class AppColors {
   static const Color warning = Color(0xFFD97706);
   static const Color warningDark = Color(0xFFFBBF24);
 
-  // Crisp Porcelain Mint surfaces
-  static const Color lightCanvas = Color(0xFFF6F8F7);
-  static const Color lightCard = Color(0xFFFFFFFF);
-  static const Color lightSoftSurface = Color(0xFFEDF2EF);
-  static const Color lightCardBorder = Color(0xFFE2E9E5);
+  // Layered Sage-Mint surfaces (clear depth between canvas and cards)
+  static const Color lightCanvas = Color(0xFFE7EFEA);
+  static const Color lightCard = Color(0xFFFAFCFB);
+  static const Color lightSoftSurface = Color(0xFFDCE8E1);
+  static const Color lightCardBorder = Color(0xFFC9DBD1);
   static const Color lightInkPrimary = Color(0xFF0F172A);
   static const Color lightInkSecondary = Color(0xFF475569);
   static const Color lightInkMuted = Color(0xFF64748B);
@@ -35,12 +35,12 @@ abstract final class AppColors {
   static const Color darkInkSecondary = lightInkSecondary;
   static const Color darkInkMuted = lightInkMuted;
 
-  // Signature Hero & Chart tokens
+  // Signature Hero & Chart tokens (Deep Emerald)
   static const Color heroSurface = Color(0xFF0B3B31);
   static const Color heroSurfaceEnd = Color(0xFF0F4F41);
   static const Color heroOnSurface = Color(0xFFF8FAFC);
   static const Color heroMuted = Color(0xFFA7F3D0);
-  static const Color heroBarNormal = Color(0xFFDCE5E0);
+  static const Color heroBarNormal = Color(0xFFCFE0D7);
   static const Color heroBarToday = Color(0xFF0B8765);
   static const Color heroBarAlert = Color(0xFFE11D48);
 
@@ -70,7 +70,7 @@ abstract final class AppColors {
       'transport' => const Color(0xFF3B82F6),
       'shopping' => const Color(0xFFEC4899),
       'salary' => income,
-      _ => const Color(0xFF8B5CF6),
+      _ => seed,
     };
   }
 
@@ -121,7 +121,7 @@ abstract final class AppColors {
     brightness: Brightness.light,
   ).copyWith(
     primary: seed,
-    onPrimary: const Color(0xFFFFFFFF),
+    onPrimary: const Color(0xFFFAFCFB),
     secondary: secondary,
     surface: lightCard,
     onSurface: lightInkPrimary,

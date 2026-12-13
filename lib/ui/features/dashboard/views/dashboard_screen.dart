@@ -96,10 +96,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
             slivers: [
               SliverPadding(
                 padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.sm + 4,
-                  AppSpacing.xs,
-                  AppSpacing.sm + 4,
-                  AppSpacing.md + 4,
+                  AppSpacing.md,
+                  AppSpacing.sm,
+                  AppSpacing.md,
+                  AppSpacing.lg,
                 ),
                 sliver: SliverList.list(
                   children: [
@@ -117,7 +117,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         onQuickQr: widget.onOpenAutoSync,
                       ),
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: AppSpacing.sm),
                     SizedBox(
                       height: (MediaQuery.sizeOf(context).height * .30).clamp(
                         200.0,
@@ -209,14 +209,8 @@ class _DashboardMapCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: scheme.surface,
         borderRadius: BorderRadius.circular(AppRadius.xl),
-        border: Border.all(color: borderColor),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
-          ),
-        ],
+        border: Border.all(color: borderColor.withValues(alpha: 0.75)),
+        boxShadow: AppShadows.card(true),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

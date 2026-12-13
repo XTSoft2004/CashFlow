@@ -248,7 +248,6 @@ class _TransactionCalendarViewState extends State<TransactionCalendarView> {
         focusedMonth.year == now.year && focusedMonth.month == now.month;
 
     final isLight = Theme.of(context).brightness == Brightness.light;
-    final scheme = Theme.of(context).colorScheme;
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -327,7 +326,7 @@ class _TransactionCalendarViewState extends State<TransactionCalendarView> {
         final calendarCard = Container(
           padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm + 2),
           decoration: BoxDecoration(
-            color: isLight ? Colors.white : scheme.surfaceContainerLow,
+            color: AppColors.lightCard,
             borderRadius: BorderRadius.circular(AppRadius.xl),
             border: Border.all(color: borderColor),
             boxShadow: [
@@ -631,7 +630,7 @@ class _CalendarDayCellState extends State<_CalendarDayCell> {
     } else if (totalIncome > 0) {
       bgColor = isLight ? const Color(0xFFD3F0E3) : const Color(0xFF17382D);
     } else {
-      bgColor = isLight ? const Color(0xFFF5F6F4) : AppColors.darkSoftSurface;
+      bgColor = AppColors.lightSoftSurface;
     }
 
     final borderColor = widget.isSelected
@@ -724,7 +723,7 @@ class _CalendarDayCellState extends State<_CalendarDayCell> {
                                     vertical: 1.5,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: Colors.white.withValues(alpha: 0.94),
+                                    color: AppColors.lightCard.withValues(alpha: 0.94),
                                     borderRadius: AppRadius.chip,
                                     boxShadow: [
                                       BoxShadow(
@@ -744,8 +743,8 @@ class _CalendarDayCellState extends State<_CalendarDayCell> {
                                       style: textTheme.labelSmall?.copyWith(
                                         color: totalExpense == 0 &&
                                                 totalIncome > 0
-                                            ? const Color(0xFF15803D)
-                                            : const Color(0xFF1A1F1D),
+                                            ? AppColors.income
+                                            : AppColors.lightInkPrimary,
                                         fontSize: 9,
                                         fontWeight: FontWeight.w800,
                                         height: 1.1,

@@ -38,7 +38,9 @@ class CashFlowHeader extends StatelessWidget implements PreferredSizeWidget {
     return Container(
       decoration: BoxDecoration(
         color: bgColor,
-        border: Border(bottom: BorderSide(color: borderColor)),
+        border: Border(
+          bottom: BorderSide(color: borderColor.withValues(alpha: 0.6)),
+        ),
       ),
       child: SafeArea(
         bottom: false,
@@ -62,7 +64,7 @@ class CashFlowHeader extends StatelessWidget implements PreferredSizeWidget {
                     height: 36,
                     padding: const EdgeInsets.all(2),
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: AppColors.lightCard,
                       borderRadius: BorderRadius.circular(AppRadius.sm + 3),
                       border: Border.all(color: borderColor),
                     ),
@@ -175,7 +177,12 @@ class CashFlowHeaderAction extends StatelessWidget {
             height: 38,
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(AppRadius.md),
-              border: Border.all(color: borderColor),
+              border: Border.all(
+                color: highlighted
+                    ? borderColor
+                    : borderColor.withValues(alpha: 0.75),
+              ),
+              boxShadow: highlighted ? null : AppShadows.subtle(isLight),
             ),
             child: Center(
               child: Badge(

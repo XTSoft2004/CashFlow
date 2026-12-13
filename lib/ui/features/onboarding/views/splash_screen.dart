@@ -116,9 +116,9 @@ class _CashFlowSplashScreenState extends State<CashFlowSplashScreen>
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
             colors: [
-              Color(0xFFF1FAF6),
-              Color(0xFFE7F5EE),
-              Color(0xFFFFFFFF),
+              AppColors.lightSoftSurface,
+              AppColors.lightCanvas,
+              AppColors.lightCard,
             ],
           ),
         ),
@@ -226,7 +226,7 @@ class _CashFlowSplashScreenState extends State<CashFlowSplashScreen>
                             'CashFlow',
                             style: textTheme.headlineMedium?.copyWith(
                               fontWeight: FontWeight.w800,
-                              color: const Color(0xFF112921),
+                              color: AppColors.heroSurface,
                               letterSpacing: -0.7,
                             ),
                           ),

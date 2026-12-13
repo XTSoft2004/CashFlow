@@ -112,6 +112,7 @@ class _DonutPainter extends CustomPainter {
       return;
     }
 
+    final gap = breakdown.length > 1 ? 0.04 * progress : 0.0;
     var startAngle = -math.pi / 2;
     for (final entry in breakdown.entries) {
       final sweep = (entry.value / total) * 2 * math.pi * progress;
@@ -124,7 +125,7 @@ class _DonutPainter extends CustomPainter {
       canvas.drawArc(
         Rect.fromCircle(center: center, radius: radius),
         startAngle,
-        math.max(0.02, sweep - 0.04 * progress),
+        math.max(0.02, sweep - gap),
         false,
         paint,
       );

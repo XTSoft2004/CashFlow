@@ -37,7 +37,7 @@ class CashFlowBottomNav extends StatelessWidget {
   Widget build(BuildContext context) {
     final isLight = Theme.of(context).brightness == Brightness.light;
     final scheme = Theme.of(context).colorScheme;
-    final bgColor = isLight ? AppColors.lightCanvas : AppColors.darkCanvas;
+    final bgColor = isLight ? AppColors.lightCard : AppColors.darkCard;
     final borderColor = AppColors.borderFor(context);
     final mid = items.length ~/ 2;
 
@@ -110,7 +110,16 @@ class CashFlowBottomNav extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: bgColor,
-        border: Border(top: BorderSide(color: borderColor)),
+        border: Border(
+          top: BorderSide(color: borderColor.withValues(alpha: 0.6)),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.heroSurface.withValues(alpha: 0.06),
+            blurRadius: 14,
+            offset: const Offset(0, -4),
+          ),
+        ],
       ),
       child: SafeArea(
         top: false,
@@ -180,34 +189,36 @@ class _BounceCenterButtonState extends State<_BounceCenterButton> {
               duration: const Duration(milliseconds: 110),
               curve: Curves.easeOutCubic,
               child: Container(
-                width: 54,
-                height: 54,
-                padding: const EdgeInsets.all(3),
+                width: 52,
+                height: 52,
                 decoration: BoxDecoration(
-                  color: widget.bgColor,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: widget.borderColor),
-                ),
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: scheme.primary,
-                    shape: BoxShape.circle,
-                    boxShadow: AppShadows.elevated(isLight),
+                  gradient: const LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [AppColors.seed, AppColors.heroSurfaceEnd],
                   ),
-                  child: Material(
-                    color: Colors.transparent,
-                    shape: const CircleBorder(),
-                    child: InkWell(
-                      onTapDown: (_) => setState(() => _pressed = true),
-                      onTapUp: (_) => setState(() => _pressed = false),
-                      onTapCancel: () => setState(() => _pressed = false),
-                      onTap: widget.onTap,
-                      customBorder: const CircleBorder(),
-                      child: Icon(
-                        LucideIcons.plus,
-                        size: 24,
-                        color: scheme.onPrimary,
-                      ),
+                  shape: BoxShape.circle,
+                  boxShadow: [
+                    BoxShadow(
+                      color: scheme.primary.withValues(alpha: isLight ? 0.32 : 0.45),
+                      blurRadius: 14,
+                      offset: const Offset(0, 5),
+                    ),
+                  ],
+                ),
+                child: Material(
+                  color: Colors.transparent,
+                  shape: const CircleBorder(),
+                  child: InkWell(
+                    onTapDown: (_) => setState(() => _pressed = true),
+                    onTapUp: (_) => setState(() => _pressed = false),
+                    onTapCancel: () => setState(() => _pressed = false),
+                    onTap: widget.onTap,
+                    customBorder: const CircleBorder(),
+                    child: Icon(
+                      LucideIcons.plus,
+                      size: 24,
+                      color: scheme.onPrimary,
                     ),
                   ),
                 ),

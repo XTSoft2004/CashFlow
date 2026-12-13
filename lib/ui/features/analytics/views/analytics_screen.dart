@@ -248,13 +248,16 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                                 decoration: BoxDecoration(
                                   color: selected
                                       ? scheme.primary.withValues(
-                                          alpha: isLight ? 0.10 : 0.20,
+                                          alpha: isLight ? 0.12 : 0.20,
                                         )
-                                      : softBg,
+                                      : (isLight
+                                          ? AppColors.lightCard
+                                          : softBg),
                                   borderRadius: AppRadius.chip,
                                   border: Border.all(
-                                    color:
-                                        selected ? scheme.primary : borderColor,
+                                    color: selected
+                                        ? scheme.primary
+                                        : borderColor.withValues(alpha: 0.75),
                                   ),
                                 ),
                                 child: Row(
@@ -312,70 +315,86 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                 88,
               ),
               children: [
-                // Flat hairline-divided flow summary (no stacked boxes)
-                IntrinsicHeight(
-                  child: Row(
+                AppCard(
+                  child: Column(
                     children: [
-                      Expanded(
-                        child: _LedgerMetricColumn(
-                          label: 'Tổng thu',
-                          value: CurrencyFormatter.formatVnd(state.totalIncome),
-                          color: AppColors.incomeFor(context),
+                      IntrinsicHeight(
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: _LedgerMetricColumn(
+                                label: 'Tổng thu',
+                                value: CurrencyFormatter.formatVnd(
+                                  state.totalIncome,
+                                ),
+                                color: AppColors.incomeFor(context),
+                              ),
+                            ),
+                            VerticalDivider(
+                              width: AppSpacing.lg,
+                              color: borderColor.withValues(alpha: 0.75),
+                            ),
+                            Expanded(
+                              child: _LedgerMetricColumn(
+                                label: 'Tổng chi',
+                                value: CurrencyFormatter.formatVnd(
+                                  totalExpense,
+                                ),
+                                color: AppColors.expenseFor(context),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      VerticalDivider(width: AppSpacing.lg, color: borderColor),
-                      Expanded(
-                        child: _LedgerMetricColumn(
-                          label: 'Tổng chi',
-                          value: CurrencyFormatter.formatVnd(totalExpense),
-                          color: AppColors.expenseFor(context),
+                      const AppGap.sm(),
+                      Divider(
+                        height: 1,
+                        color: borderColor.withValues(alpha: 0.65),
+                      ),
+                      const AppGap.sm(),
+                      IntrinsicHeight(
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: _AnalyticsMiniStat(
+                                label: 'Chênh lệch',
+                                value:
+                                    '${netBalance >= 0 ? '+' : ''}${CurrencyFormatter.formatVnd(netBalance)}',
+                                valueColor: netBalance >= 0
+                                    ? AppColors.incomeFor(context)
+                                    : AppColors.expenseFor(context),
+                              ),
+                            ),
+                            VerticalDivider(
+                              width: 1,
+                              color: borderColor.withValues(alpha: 0.75),
+                            ),
+                            Expanded(
+                              child: _AnalyticsMiniStat(
+                                label: 'Tiết kiệm',
+                                value: state.totalIncome > 0
+                                    ? '$savingsPct%'
+                                    : '—',
+                                valueColor: savingsPct >= 20
+                                    ? AppColors.incomeFor(context)
+                                    : scheme.onSurface,
+                              ),
+                            ),
+                            VerticalDivider(
+                              width: 1,
+                              color: borderColor.withValues(alpha: 0.75),
+                            ),
+                            Expanded(
+                              child: _AnalyticsMiniStat(
+                                label: 'Giao dịch',
+                                value: '${state.filteredCount} khoản',
+                                valueColor: scheme.onSurface,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ],
-                  ),
-                ),
-                const AppGap.sm(),
-                Container(
-                  padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
-                  decoration: BoxDecoration(
-                    border: Border(
-                      top: BorderSide(color: borderColor),
-                      bottom: BorderSide(color: borderColor),
-                    ),
-                  ),
-                  child: IntrinsicHeight(
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: _AnalyticsMiniStat(
-                            label: 'Chênh lệch',
-                            value:
-                                '${netBalance >= 0 ? '+' : ''}${CurrencyFormatter.formatVnd(netBalance)}',
-                            valueColor: netBalance >= 0
-                                ? AppColors.incomeFor(context)
-                                : AppColors.expenseFor(context),
-                          ),
-                        ),
-                        VerticalDivider(width: 1, color: borderColor),
-                        Expanded(
-                          child: _AnalyticsMiniStat(
-                            label: 'Tiết kiệm',
-                            value: state.totalIncome > 0 ? '$savingsPct%' : '—',
-                            valueColor: savingsPct >= 20
-                                ? AppColors.incomeFor(context)
-                                : scheme.onSurface,
-                          ),
-                        ),
-                        VerticalDivider(width: 1, color: borderColor),
-                        Expanded(
-                          child: _AnalyticsMiniStat(
-                            label: 'Giao dịch',
-                            value: '${state.filteredCount} khoản',
-                            valueColor: scheme.onSurface,
-                          ),
-                        ),
-                      ],
-                    ),
                   ),
                 ),
                 const AppGap.lg(),

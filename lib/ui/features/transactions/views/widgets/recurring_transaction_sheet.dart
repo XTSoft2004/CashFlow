@@ -827,7 +827,7 @@ class _RecurringTransactionSheetState extends State<RecurringTransactionSheet> {
                 padding: const EdgeInsets.symmetric(vertical: 8),
                 decoration: BoxDecoration(
                   color: selected
-                      ? (isLight ? Colors.white : AppColors.darkCard)
+                      ? AppColors.lightCard
                       : Colors.transparent,
                   borderRadius: BorderRadius.circular(AppRadius.sm),
                   boxShadow: selected ? AppShadows.subtle(isLight) : null,
@@ -1083,7 +1083,7 @@ class _TypeTab extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 8),
           decoration: BoxDecoration(
             color: selected
-                ? (isLight ? Colors.white : AppColors.darkCard)
+                ? AppColors.lightCard
                 : Colors.transparent,
             borderRadius: BorderRadius.circular(AppRadius.sm),
             boxShadow: selected ? AppShadows.subtle(isLight) : null,

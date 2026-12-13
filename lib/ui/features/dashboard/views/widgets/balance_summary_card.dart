@@ -44,7 +44,6 @@ class BalanceSummaryCard extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
     final borderColor = AppColors.borderFor(context);
-    final incomeColor = AppColors.incomeFor(context);
     final expenseColor = AppColors.expenseFor(context);
     final warningColor = AppColors.warningFor(context);
 
@@ -70,13 +69,6 @@ class BalanceSummaryCard extends StatelessWidget {
         : actualRatio <= .6
         ? 'Tốt · $budgetPct%'
         : 'Đã dùng $budgetPct%';
-    final statusColor = isAmountHidden || !hasBudget
-        ? scheme.onSurfaceVariant
-        : actualRatio > 1
-        ? expenseColor
-        : actualRatio >= .85
-        ? warningColor
-        : incomeColor;
     final statusIcon = isAmountHidden
         ? LucideIcons.eyeOff
         : actualRatio > 1
@@ -89,13 +81,7 @@ class BalanceSummaryCard extends StatelessWidget {
       isAmountHidden: isAmountHidden,
     );
 
-    final cardShadow = [
-      BoxShadow(
-        color: Colors.black.withValues(alpha: 0.04),
-        blurRadius: 10,
-        offset: const Offset(0, 3),
-      ),
-    ];
+    final cardShadow = AppShadows.card(true);
 
     final budgetAndChartCard = Container(
       padding: const EdgeInsets.symmetric(
@@ -105,7 +91,7 @@ class BalanceSummaryCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: scheme.surface,
         borderRadius: BorderRadius.circular(AppRadius.xl),
-        border: Border.all(color: borderColor),
+        border: Border.all(color: borderColor.withValues(alpha: 0.75)),
         boxShadow: cardShadow,
       ),
       child: Column(
@@ -151,6 +137,15 @@ class BalanceSummaryCard extends StatelessWidget {
       ),
     );
 
+    final heroStatusColor = isAmountHidden || !hasBudget
+        ? AppColors.heroMuted
+        : actualRatio > 1
+        ? AppColors.expenseDark
+        : actualRatio >= .85
+        ? AppColors.warningDark
+        : AppColors.incomeDark;
+    final heroDividerColor = AppColors.heroOnSurface.withValues(alpha: 0.14);
+
     final heroCard = Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(
@@ -158,10 +153,19 @@ class BalanceSummaryCard extends StatelessWidget {
         vertical: AppSpacing.sm + 2,
       ),
       decoration: BoxDecoration(
-        color: scheme.surface,
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [AppColors.heroSurface, AppColors.heroSurfaceEnd],
+        ),
         borderRadius: BorderRadius.circular(AppRadius.xl),
-        border: Border.all(color: borderColor),
-        boxShadow: cardShadow,
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.heroSurface.withValues(alpha: 0.22),
+            blurRadius: 14,
+            offset: const Offset(0, 6),
+          ),
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -183,13 +187,13 @@ class BalanceSummaryCard extends StatelessWidget {
                           width: 22,
                           height: 22,
                           decoration: BoxDecoration(
-                            color: scheme.primary.withValues(alpha: 0.10),
+                            color: AppColors.heroMuted.withValues(alpha: 0.16),
                             borderRadius: BorderRadius.circular(7),
                           ),
-                          child: Icon(
+                          child: const Icon(
                             LucideIcons.wallet,
                             size: 12,
-                            color: scheme.primary,
+                            color: AppColors.heroMuted,
                           ),
                         ),
                         const SizedBox(width: 6),
@@ -197,7 +201,7 @@ class BalanceSummaryCard extends StatelessWidget {
                           'Số dư ròng',
                           maxLines: 1,
                           style: textTheme.labelMedium?.copyWith(
-                            color: scheme.onSurfaceVariant,
+                            color: AppColors.heroMuted,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -213,7 +217,7 @@ class BalanceSummaryCard extends StatelessWidget {
                                   ? LucideIcons.eyeOff
                                   : LucideIcons.eye,
                               size: 13,
-                              color: scheme.onSurfaceVariant,
+                              color: AppColors.heroMuted,
                             ),
                           ),
                         ],
@@ -233,19 +237,19 @@ class BalanceSummaryCard extends StatelessWidget {
                       vertical: 3,
                     ),
                     decoration: BoxDecoration(
-                      color: statusColor.withValues(alpha: 0.10),
+                      color: AppColors.heroOnSurface.withValues(alpha: 0.12),
                       borderRadius: AppRadius.chip,
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(statusIcon, size: 11, color: statusColor),
+                        Icon(statusIcon, size: 11, color: heroStatusColor),
                         const SizedBox(width: 4),
                         Text(
                           statusLabel,
                           maxLines: 1,
                           style: textTheme.labelSmall?.copyWith(
-                            color: statusColor,
+                            color: heroStatusColor,
                             fontWeight: FontWeight.w700,
                             fontFeatures: const [FontFeature.tabularFigures()],
                           ),
@@ -266,7 +270,7 @@ class BalanceSummaryCard extends StatelessWidget {
                     '•••• ₫',
                     maxLines: 1,
                     style: textTheme.headlineMedium?.copyWith(
-                      color: scheme.onSurface,
+                      color: AppColors.heroOnSurface,
                       fontWeight: FontWeight.w800,
                       fontFeatures: const [FontFeature.tabularFigures()],
                     ),
@@ -280,7 +284,7 @@ class BalanceSummaryCard extends StatelessWidget {
                         CurrencyFormatter.formatVnd(value),
                         maxLines: 1,
                         style: textTheme.headlineMedium?.copyWith(
-                          color: scheme.onSurface,
+                          color: AppColors.heroOnSurface,
                           fontWeight: FontWeight.w800,
                           letterSpacing: -0.5,
                           fontFeatures: const [FontFeature.tabularFigures()],
@@ -290,7 +294,7 @@ class BalanceSummaryCard extends StatelessWidget {
                   ),
           ),
           const SizedBox(height: 8),
-          Divider(height: 1, thickness: 1, color: borderColor),
+          Divider(height: 1, thickness: 1, color: heroDividerColor),
           const SizedBox(height: 8),
           IntrinsicHeight(
             child: Row(
@@ -300,20 +304,22 @@ class BalanceSummaryCard extends StatelessWidget {
                     icon: LucideIcons.arrowDownLeft,
                     label: 'Thu tháng này',
                     amount: _maskOrFormat(totalIncome),
-                    color: incomeColor,
+                    color: AppColors.incomeDark,
+                    labelColor: AppColors.heroOnSurface.withValues(alpha: 0.72),
                   ),
                 ),
                 VerticalDivider(
                   width: AppSpacing.sm,
                   thickness: 1,
-                  color: borderColor,
+                  color: heroDividerColor,
                 ),
                 Expanded(
                   child: _FlowStatTile(
                     icon: LucideIcons.arrowUpRight,
                     label: 'Chi tháng này',
                     amount: _maskOrFormat(totalExpense),
-                    color: expenseColor,
+                    color: AppColors.expenseDark,
+                    labelColor: AppColors.heroOnSurface.withValues(alpha: 0.72),
                   ),
                 ),
               ],
@@ -325,17 +331,17 @@ class BalanceSummaryCard extends StatelessWidget {
             child: SizedBox(
               height: 3,
               child: totalFlow == 0
-                  ? Container(color: AppColors.softSurfaceFor(context))
+                  ? Container(color: heroDividerColor)
                   : Row(
                       children: [
                         Expanded(
                           flex: math.max(1, (incomeShare * 100).round()),
-                          child: Container(color: incomeColor),
+                          child: Container(color: AppColors.incomeDark),
                         ),
                         const SizedBox(width: 2),
                         Expanded(
                           flex: math.max(1, ((1 - incomeShare) * 100).round()),
-                          child: Container(color: expenseColor),
+                          child: Container(color: AppColors.expenseDark),
                         ),
                       ],
                     ),
@@ -348,7 +354,7 @@ class BalanceSummaryCard extends StatelessWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
-      children: [heroCard, const SizedBox(height: 6), budgetAndChartCard],
+      children: [heroCard, const SizedBox(height: AppSpacing.sm), budgetAndChartCard],
     );
   }
 }
@@ -359,12 +365,14 @@ class _FlowStatTile extends StatelessWidget {
     required this.label,
     required this.amount,
     required this.color,
+    this.labelColor,
   });
 
   final IconData icon;
   final String label;
   final String amount;
   final Color color;
+  final Color? labelColor;
 
   @override
   Widget build(BuildContext context) {
@@ -391,7 +399,7 @@ class _FlowStatTile extends StatelessWidget {
                 label,
                 style: textTheme.labelSmall?.copyWith(
                   fontSize: 10.5,
-                  color: scheme.onSurfaceVariant,
+                  color: labelColor ?? scheme.onSurfaceVariant,
                 ),
               ),
               FittedBox(
