@@ -46,15 +46,12 @@ jobs:
             --build-name="1.0.${{ github.run_number }}" \
             --build-number="${{ github.run_number }}"
           cp build/app/outputs/flutter-apk/app-release.apk "CashFlow-v1.0.${{ github.run_number }}.apk"
-          cp build/app/outputs/flutter-apk/app-release.apk CashFlow.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: CashFlow-Android-v1.0.${{ github.run_number }}
-          path: |
-            CashFlow-v1.0.${{ github.run_number }}.apk
-            CashFlow.apk
+          path: CashFlow-v1.0.${{ github.run_number }}.apk
           retention-days: 30
 
   build-ios:
@@ -107,15 +104,12 @@ jobs:
             cp -r "$APP_PATH" Payload/
           fi
           zip -r -q "CashFlow-v1.0.${{ github.run_number }}.ipa" Payload
-          cp "CashFlow-v1.0.${{ github.run_number }}.ipa" CashFlow.ipa
 
       - name: Upload IPA Artifact
         uses: actions/upload-artifact@v4
         with:
           name: CashFlow-iOS-v1.0.${{ github.run_number }}
-          path: |
-            CashFlow-v1.0.${{ github.run_number }}.ipa
-            CashFlow.ipa
+          path: CashFlow-v1.0.${{ github.run_number }}.ipa
           retention-days: 30
 
   package-all:
@@ -158,5 +152,3 @@ jobs:
           files: |
             dist/CashFlow-v1.0.${{ github.run_number }}.apk
             dist/CashFlow-v1.0.${{ github.run_number }}.ipa
-            dist/CashFlow.apk
-            dist/CashFlow.ipa
