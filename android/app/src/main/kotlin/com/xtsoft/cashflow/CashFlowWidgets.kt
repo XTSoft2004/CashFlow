@@ -172,25 +172,17 @@ object CashFlowWidgetUpdater {
         views.setTextViewText(R.id.widget_month_income, "+${formatVnd(monthInc)}")
         views.setTextViewText(R.id.widget_month_expense, "-${formatVnd(monthExp)}")
 
-        val limit = if (data.has("monthlyBudgetLimit")) data.optLong("monthlyBudgetLimit", 0L) else 0L
-        if (limit > 0L) {
-            val remaining = limit - monthExp
-            val pct = ((monthExp * 100L) / limit).toInt().coerceIn(0, 100)
-            views.setProgressBar(R.id.widget_month_progress, 100, pct, false)
-            val label = if (remaining >= 0) {
-                "Hạn mức $pct% · Còn ${formatVnd(remaining)}"
-            } else {
-                "Vượt hạn mức ${formatVnd(kotlin.math.abs(remaining))}"
-            }
-            views.setTextViewText(R.id.widget_month_budget_label, label)
-        } else {
-            views.setProgressBar(R.id.widget_month_progress, 100, 0, false)
-            views.setTextViewText(R.id.widget_month_budget_label, "Chưa đặt hạn mức tháng")
-        }
-
         views.setOnClickPendingIntent(
             R.id.widget_month_root,
             actionPendingIntent(context, "open_dashboard", widgetId * 10 + 3),
+        )
+        views.setOnClickPendingIntent(
+            R.id.widget_month_qr_btn,
+            actionPendingIntent(context, "open_qr", widgetId * 10 + 10),
+        )
+        views.setOnClickPendingIntent(
+            R.id.widget_month_voice_btn,
+            actionPendingIntent(context, "open_voice_quick", widgetId * 10 + 11),
         )
         return views
     }

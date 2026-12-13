@@ -6,6 +6,8 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:cash_flow/app/di/app_dependencies.dart';
 import 'package:cash_flow/core/theme/app_colors.dart';
 import 'package:cash_flow/core/theme/app_tokens.dart';
+import 'package:cash_flow/core/utils/natural_transaction_parser.dart';
+import 'package:cash_flow/data/services/bank_notification_bridge.dart';
 import 'package:cash_flow/domain/models/cash_entry.dart';
 import 'package:cash_flow/ui/components/atoms/app_gap.dart';
 import 'package:cash_flow/ui/components/organisms/cashflow_sheet_header.dart';
@@ -45,6 +47,7 @@ class _MainShellScreenState extends State<MainShellScreen>
   late bool _showSplash = !_isWidgetTest;
   bool _locked = false;
   bool _authenticating = false;
+  bool _voiceQuickInProgress = false;
   DateTime? _backgroundedAt;
 
   bool get _isWidgetTest =>
@@ -97,6 +100,9 @@ class _MainShellScreenState extends State<MainShellScreen>
     await Future.wait([
       widget.dependencies.settingsViewModel.load(),
       widget.dependencies.learnedCategoryService.load(),
+      widget.dependencies.templateService.applyDueRecurring(
+        widget.dependencies.cashEntryRepository,
+      ),
     ]);
     if (!mounted) return;
     final settings = widget.dependencies.settingsViewModel.state;
@@ -177,6 +183,11 @@ class _MainShellScreenState extends State<MainShellScreen>
         unawaited(_authenticateBiometric());
       }
       widget.dependencies.autoSyncViewModel.startListeningNotifications();
+      unawaited(
+        widget.dependencies.templateService.applyDueRecurring(
+          widget.dependencies.cashEntryRepository,
+        ),
+      );
       widget.dependencies.autoSyncViewModel.consumeTappedTransactionId().then((
         id,
       ) {
@@ -259,6 +270,8 @@ class _MainShellScreenState extends State<MainShellScreen>
         _openQrScanner();
       case 'open_add':
         _openManualAddSheet();
+      case 'open_voice_quick':
+        unawaited(_openVoiceQuickAdd());
       case 'open_transactions':
         _onSelectTab(1);
       case 'open_dashboard':
@@ -396,14 +409,53 @@ class _MainShellScreenState extends State<MainShellScreen>
     );
   }
 
-  void _openManualAddSheet() {
+  Future<void> _openVoiceQuickAdd() async {
+    if (_voiceQuickInProgress) return;
+    _voiceQuickInProgress = true;
+    try {
+      final spoken = await BankNotificationBridge().startVoiceInput();
+      if (!mounted || spoken == null || spoken.trim().isEmpty) return;
+      final wallets = widget.dependencies.categoryTagRepository.currentWallets
+          .map((w) => w.name)
+          .toList();
+      final parsed = NaturalTransactionParser.parse(
+        spoken,
+        availableWallets: wallets,
+        learnedCategoryService: widget.dependencies.learnedCategoryService,
+      );
+      _openManualAddSheet(
+        initialAmount: parsed.amount,
+        initialTitle: parsed.title.isNotEmpty ? parsed.title : null,
+        initialWallet: parsed.walletName,
+        initialType: parsed.type,
+        initialCategory: parsed.category,
+      );
+    } finally {
+      _voiceQuickInProgress = false;
+    }
+  }
+
+  void _openManualAddSheet({
+    int? initialAmount,
+    String? initialTitle,
+    String? initialWallet,
+    CashEntryType? initialType,
+    String? initialCategory,
+  }) {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: false,
       builder: (_) => AddTransactionSheet(
+        initialAmount: initialAmount,
+        initialTitle: initialTitle,
+        initialWallet: initialWallet,
+        initialType: initialType,
+        initialCategory: initialCategory,
         categoryTagRepository: widget.dependencies.categoryTagRepository,
+        templateService: widget.dependencies.templateService,
+        learnedCategoryService: widget.dependencies.learnedCategoryService,
         onSave: (entry) async {
           await widget.dependencies.dashboardViewModel.addEntry(entry);
           if (_selectedIndex == 1) {
@@ -429,6 +481,7 @@ class _MainShellScreenState extends State<MainShellScreen>
     TransactionsScreen(
       viewModel: widget.dependencies.transactionsViewModel,
       categoryTagRepository: widget.dependencies.categoryTagRepository,
+      templateService: widget.dependencies.templateService,
     ),
     AnalyticsScreen(
       viewModel: widget.dependencies.analyticsViewModel,
@@ -439,6 +492,7 @@ class _MainShellScreenState extends State<MainShellScreen>
       categoryTagRepository: widget.dependencies.categoryTagRepository,
       analyticsViewModel: widget.dependencies.analyticsViewModel,
       autoSyncViewModel: widget.dependencies.autoSyncViewModel,
+      templateService: widget.dependencies.templateService,
     ),
   ];
 

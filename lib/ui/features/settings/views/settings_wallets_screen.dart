@@ -5,6 +5,8 @@ import 'package:cash_flow/core/theme/app_colors.dart';
 import 'package:cash_flow/core/theme/app_tokens.dart';
 import 'package:cash_flow/core/utils/bank_notification_parser.dart';
 import 'package:cash_flow/core/utils/currency_formatter.dart';
+import 'package:cash_flow/data/services/template_service.dart';
+import 'package:cash_flow/domain/models/cash_entry.dart';
 import 'package:cash_flow/domain/repositories/category_tag_repository.dart';
 import 'package:cash_flow/ui/components/atoms/app_badge.dart';
 import 'package:cash_flow/ui/components/atoms/app_gap.dart';
@@ -20,6 +22,7 @@ import 'package:cash_flow/ui/features/auto_sync/views/auto_sync_screen.dart';
 import 'package:cash_flow/ui/features/settings/view_models/settings_view_model.dart';
 import 'package:cash_flow/ui/features/settings/views/budget_manager_screen.dart';
 import 'package:cash_flow/ui/features/settings/views/category_tag_manager_screen.dart';
+import 'package:cash_flow/ui/features/settings/views/templates_manager_screen.dart';
 
 class SettingsWalletsScreen extends StatefulWidget {
   const SettingsWalletsScreen({
@@ -28,12 +31,14 @@ class SettingsWalletsScreen extends StatefulWidget {
     this.categoryTagRepository,
     this.analyticsViewModel,
     this.autoSyncViewModel,
+    this.templateService,
   });
 
   final SettingsViewModel viewModel;
   final CategoryTagRepository? categoryTagRepository;
   final AnalyticsViewModel? analyticsViewModel;
   final AutoSyncViewModel? autoSyncViewModel;
+  final TemplateService? templateService;
 
   @override
   State<SettingsWalletsScreen> createState() => _SettingsWalletsScreenState();
@@ -418,6 +423,43 @@ class _SettingsWalletsScreenState extends State<SettingsWalletsScreen> {
               ),
               child: Column(
                 children: [
+                  _SettingsNavTile(
+                    icon: LucideIcons.repeat,
+                    title: 'Mẫu & Giao dịch định kỳ',
+                    subtitle:
+                        'Quản lý mẫu ghi nhanh 1 chạm và lịch lặp tự động',
+                    trailing: widget.templateService == null
+                        ? null
+                        : AppBadge(
+                            label:
+                                '${widget.templateService!.templates.length}',
+                          ),
+                    onTap: widget.templateService == null
+                        ? null
+                        : () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => TemplatesManagerScreen(
+                                templateService: widget.templateService!,
+                                onLogTemplate: (t) async {
+                                  await widget.viewModel.repository.addEntry(
+                                    CashEntry(
+                                      id: 'tpl-${DateTime.now().microsecondsSinceEpoch}',
+                                      title: t.title,
+                                      amount: t.amount,
+                                      type: t.type,
+                                      category: t.category,
+                                      occurredAt: DateTime.now(),
+                                      walletName: t.walletName,
+                                      note: t.note,
+                                      source: CashEntrySource.manual,
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
+                          ),
+                  ),
+                  const Divider(),
                   _SettingsNavTile(
                     icon: LucideIcons.download,
                     title: 'Xuất dữ liệu CSV',

@@ -46,6 +46,77 @@ abstract final class CurrencyFormatter {
     if (digits.isEmpty) return null;
     return int.tryParse(digits);
   }
+
+  /// Formats every numeric operand inside a calculator expression with `.`
+  /// thousands separators (e.g. `100000+50000` -> `100.000+50.000`).
+  static String formatExpression(String input) {
+    final raw = input.replaceAll(',', '').replaceAll('.', '').replaceAll(' ', '');
+    if (raw.isEmpty) return '';
+    return raw.replaceAllMapped(RegExp(r'\d+'), (m) {
+      final value = int.tryParse(m.group(0)!);
+      if (value == null) return m.group(0)!;
+      return formatThousands(value, separator: '.');
+    });
+  }
+
+  /// Evaluates a simple arithmetic expression (`+`, `-`, `×`, `*`, `÷`, `/`)
+  /// from the in-app calculator keypad and returns the rounded integer result.
+  static int? evaluateExpression(String input) {
+    final cleaned = input
+        .replaceAll(',', '')
+        .replaceAll('.', '')
+        .replaceAll('×', '*')
+        .replaceAll('÷', '/')
+        .replaceAll(' ', '');
+    if (cleaned.isEmpty) return null;
+    if (RegExp(r'^[0-9]+$').hasMatch(cleaned)) {
+      return int.tryParse(cleaned);
+    }
+
+    final tokens = <String>[];
+    final buf = StringBuffer();
+    for (var i = 0; i < cleaned.length; i++) {
+      final ch = cleaned[i];
+      if ('0123456789'.contains(ch)) {
+        buf.write(ch);
+      } else if ('+-*/'.contains(ch)) {
+        if (buf.isEmpty) return null;
+        tokens.add(buf.toString());
+        buf.clear();
+        tokens.add(ch);
+      } else {
+        return null;
+      }
+    }
+    if (buf.isNotEmpty) {
+      tokens.add(buf.toString());
+    } else if (tokens.length >= 2) {
+      // Trailing operator like "45000+" -> evaluate up to last number.
+      tokens.removeLast();
+    }
+    if (tokens.isEmpty) return null;
+
+    final values = <double>[double.parse(tokens.first)];
+    final ops = <String>[];
+    for (var i = 1; i + 1 < tokens.length; i += 2) {
+      final op = tokens[i];
+      final rhs = double.parse(tokens[i + 1]);
+      if (op == '*' || op == '/') {
+        if (op == '/' && rhs == 0) return null;
+        final lhs = values.removeLast();
+        values.add(op == '*' ? lhs * rhs : lhs / rhs);
+      } else {
+        ops.add(op);
+        values.add(rhs);
+      }
+    }
+    var result = values.first;
+    for (var i = 0; i < ops.length; i++) {
+      result = ops[i] == '+' ? result + values[i + 1] : result - values[i + 1];
+    }
+    if (!result.isFinite) return null;
+    return result.round();
+  }
 }
 
 /// Live `TextInputFormatter` that formats digits as `1,000` / `100,000`.

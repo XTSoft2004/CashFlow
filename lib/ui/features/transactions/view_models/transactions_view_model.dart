@@ -5,7 +5,7 @@ import 'package:cash_flow/domain/models/cash_entry.dart';
 import 'package:cash_flow/domain/models/transaction_filter.dart';
 import 'package:cash_flow/domain/repositories/cash_entry_repository.dart';
 
-enum TransactionsViewMode { list, calendar, map }
+enum TransactionsViewMode { list, calendar, recurring, map }
 
 @immutable
 class TransactionsState {

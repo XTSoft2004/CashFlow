@@ -7,7 +7,7 @@ import 'package:cash_flow/core/theme/app_tokens.dart';
 import 'package:cash_flow/core/utils/currency_formatter.dart';
 import 'package:cash_flow/domain/models/cash_entry.dart';
 import 'package:cash_flow/domain/repositories/category_tag_repository.dart';
-import 'package:cash_flow/ui/components/atoms/category_avatar.dart';
+import 'package:cash_flow/ui/components/atoms/wallet_avatar.dart';
 import 'package:cash_flow/ui/components/molecules/empty_state.dart';
 import 'package:cash_flow/ui/components/organisms/cashflow_header.dart';
 import 'package:cash_flow/ui/components/organisms/cashflow_map_view.dart';
@@ -32,6 +32,8 @@ class TransactionsMapScreen extends StatefulWidget {
 }
 
 class _TransactionsMapScreenState extends State<TransactionsMapScreen> {
+  CashFlowGeoBounds? _visibleBounds;
+
   @override
   void initState() {
     super.initState();
@@ -79,6 +81,14 @@ class _TransactionsMapScreenState extends State<TransactionsMapScreen> {
           final geoEntries = widget.viewModel.state.filteredEntries
               .where((e) => e.hasLocation)
               .toList();
+          final visibleGeoEntries = _visibleBounds == null
+              ? geoEntries
+              : geoEntries
+                    .where(
+                      (e) =>
+                          _visibleBounds!.contains(e.latitude!, e.longitude!),
+                    )
+                    .toList();
 
           if (geoEntries.isEmpty) {
             return const EmptyState(
@@ -150,8 +160,13 @@ class _TransactionsMapScreenState extends State<TransactionsMapScreen> {
                     enableClustering: true,
                     focusUserCity: true,
                     borderRadius: BorderRadius.zero,
-                    overlayBadgeText:
-                        '${geoEntries.length} giao dịch có vị trí • Bấm ghim để xem',
+                    overlayBadgeText: _visibleBounds == null
+                        ? '${geoEntries.length} giao dịch có vị trí • Bấm ghim để xem'
+                        : '${visibleGeoEntries.length}/${geoEntries.length} giao dịch trong vùng • Bấm ghim để xem',
+                    onViewportChanged: (bounds) {
+                      if (!mounted || _visibleBounds == bounds) return;
+                      setState(() => _visibleBounds = bounds);
+                    },
                   ),
                   Positioned(
                     left: 0,
@@ -159,19 +174,38 @@ class _TransactionsMapScreenState extends State<TransactionsMapScreen> {
                     bottom: AppSpacing.sm,
                     child: SafeArea(
                       top: false,
-                      child: SizedBox(
-                        height: 86,
-                        child: ListView.separated(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.md,
-                          ),
-                          scrollDirection: Axis.horizontal,
-                          itemCount: geoEntries.length,
-                          separatorBuilder: (_, _) => const SizedBox(
-                            width: AppSpacing.xs + 2,
-                          ),
-                          itemBuilder: (context, index) {
-                            final entry = geoEntries[index];
+                      child: visibleGeoEntries.isEmpty
+                          ? Center(
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: AppSpacing.md,
+                                  vertical: AppSpacing.xs + 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.surface.withValues(alpha: 0.94),
+                                  borderRadius: AppRadius.chip,
+                                ),
+                                child: Text(
+                                  'Không có giao dịch trong vùng đang xem',
+                                  style: Theme.of(context).textTheme.labelMedium,
+                                ),
+                              ),
+                            )
+                          : SizedBox(
+                              height: 86,
+                              child: ListView.separated(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: AppSpacing.md,
+                                ),
+                                scrollDirection: Axis.horizontal,
+                                itemCount: visibleGeoEntries.length,
+                                separatorBuilder: (_, _) => const SizedBox(
+                                  width: AppSpacing.xs + 2,
+                                ),
+                                itemBuilder: (context, index) {
+                                  final entry = visibleGeoEntries[index];
                             return _GeoEntryCard(
                               entry: entry,
                               onTap: () => openEntryDetail(entry),
@@ -242,8 +276,8 @@ class _GeoEntryCard extends StatelessWidget {
                   height: 56,
                   child: hasRealPhoto
                       ? Image.file(File(photoPath), fit: BoxFit.cover)
-                      : CategoryAvatar(
-                          category: entry.category,
+                      : WalletAvatar(
+                          walletName: entry.walletName,
                           size: 56,
                         ),
                 ),

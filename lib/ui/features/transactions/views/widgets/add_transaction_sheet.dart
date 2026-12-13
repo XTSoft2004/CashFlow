@@ -10,7 +10,10 @@ import 'package:cash_flow/core/theme/app_tokens.dart';
 import 'package:cash_flow/core/utils/currency_formatter.dart';
 import 'package:cash_flow/core/utils/reverse_geocoder.dart';
 import 'package:cash_flow/data/repositories/in_memory_category_tag_repository.dart';
+import 'package:cash_flow/data/services/learned_category_service.dart';
+import 'package:cash_flow/data/services/template_service.dart';
 import 'package:cash_flow/domain/models/cash_entry.dart';
+import 'package:cash_flow/domain/models/transaction_template.dart';
 import 'package:cash_flow/domain/repositories/category_tag_repository.dart';
 import 'package:cash_flow/ui/components/atoms/app_gap.dart';
 import 'package:cash_flow/ui/components/atoms/app_switch.dart';
@@ -20,6 +23,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:cash_flow/ui/components/organisms/cashflow_map_view.dart';
 import 'package:cash_flow/ui/components/organisms/cashflow_sheet_header.dart';
 import 'package:cash_flow/ui/features/settings/views/category_tag_manager_screen.dart';
+import 'package:cash_flow/ui/features/transactions/views/widgets/calculator_keypad.dart';
 
 class AddTransactionSheet extends StatefulWidget {
   const AddTransactionSheet({
@@ -32,6 +36,11 @@ class AddTransactionSheet extends StatefulWidget {
     this.initialWallet,
     this.initialNote,
     this.initialSource = CashEntrySource.manual,
+    this.initialType,
+    this.initialCategory,
+    this.templateService,
+    this.learnedCategoryService,
+    this.initialIsRecurring = false,
   });
 
   final ValueChanged<CashEntry> onSave;
@@ -42,6 +51,11 @@ class AddTransactionSheet extends StatefulWidget {
   final String? initialWallet;
   final String? initialNote;
   final CashEntrySource initialSource;
+  final CashEntryType? initialType;
+  final String? initialCategory;
+  final TemplateService? templateService;
+  final LearnedCategoryService? learnedCategoryService;
+  final bool initialIsRecurring;
 
   @override
   State<AddTransactionSheet> createState() => _AddTransactionSheetState();
@@ -63,6 +77,13 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
   late bool _attachLocation;
   double? _latitude;
   double? _longitude;
+  bool _showCalculator = false;
+  bool _isRecurring = false;
+  RecurringFrequency _recurringFrequency = RecurringFrequency.monthly;
+  late int _recurringWeekday;
+  late int _recurringDayOfMonth;
+  late int _recurringMonth;
+  late TimeOfDay _recurringTime;
   bool _fetchingLocation = false;
   String? _locationError;
   String? _validationError;
@@ -83,15 +104,15 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
     final initialAmountValue = e?.amount ?? widget.initialAmount;
     _amountController = TextEditingController(
       text: initialAmountValue != null
-          ? CurrencyFormatter.formatThousands(initialAmountValue)
+          ? CurrencyFormatter.formatThousands(initialAmountValue, separator: '.')
           : '',
     );
     _noteController = TextEditingController(
       text: e?.note ?? widget.initialNote ?? '',
     );
     _selectedTags = Set<String>.from(e?.tags ?? const []);
-    _type = e?.type ?? CashEntryType.expense;
-    _category = e?.category ?? 'Food';
+    _type = e?.type ?? widget.initialType ?? CashEntryType.expense;
+    _category = e?.category ?? widget.initialCategory ?? 'Food';
     _wallet = e?.walletName ?? widget.initialWallet ?? 'Tiền mặt';
     _photoPaths = List<String>.from(e?.photoPaths ?? const []);
     _attachLocation = e?.hasLocation ?? true;
@@ -100,6 +121,12 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
     _locationNameController = TextEditingController(
       text: e?.locationName ?? '',
     );
+    final initNow = DateTime.now();
+    _isRecurring = widget.initialIsRecurring && e == null;
+    _recurringWeekday = initNow.weekday;
+    _recurringDayOfMonth = initNow.day;
+    _recurringMonth = initNow.month;
+    _recurringTime = const TimeOfDay(hour: 0, minute: 0);
     if (_attachLocation &&
         (_latitude == null || _longitude == null) &&
         !WidgetsBinding.instance.runtimeType.toString().contains('Test')) {
@@ -114,6 +141,37 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
     _noteController.dispose();
     _locationNameController.dispose();
     super.dispose();
+  }
+
+  void _applyTemplate(TransactionTemplate t) {
+    setState(() {
+      _titleController.text = t.title;
+      _amountController.text = CurrencyFormatter.formatThousands(
+        t.amount,
+        separator: '.',
+      );
+      _type = t.type;
+      _category = t.category;
+      _wallet = t.walletName;
+      if (t.note != null && t.note!.isNotEmpty) {
+        _noteController.text = t.note!;
+      }
+      _validationError = null;
+    });
+  }
+
+  void _evaluateCalculator() {
+    final evaluated = CurrencyFormatter.evaluateExpression(_amountController.text);
+    setState(() {
+      if (evaluated != null && evaluated > 0) {
+        _amountController.text = CurrencyFormatter.formatThousands(
+          evaluated,
+          separator: '.',
+        );
+      }
+      _showCalculator = false;
+      _validationError = null;
+    });
   }
 
   Future<void> _pickMediaFromGallery() async {
@@ -226,7 +284,9 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
   }
 
   Future<void> _submit() async {
-    final amount = CurrencyFormatter.parseVnd(_amountController.text);
+    final amount =
+        CurrencyFormatter.evaluateExpression(_amountController.text) ??
+        CurrencyFormatter.parseVnd(_amountController.text);
     final rawTitle = _titleController.text.trim();
     if (amount == null || amount <= 0) {
       setState(() => _validationError = 'Vui lòng nhập số tiền lớn hơn 0.');
@@ -305,6 +365,19 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
         source: existing?.source ?? widget.initialSource,
       ),
     );
+    if (_isRecurring && widget.templateService != null && existing == null) {
+      final schedule = _buildRecurringSchedule(
+        id: 'tpl-${now.microsecondsSinceEpoch}',
+        title: title,
+        amount: amount,
+        note: _noteController.text.trim().isEmpty
+            ? null
+            : _noteController.text.trim(),
+        now: now,
+      );
+      await widget.templateService!.saveTemplate(schedule);
+      if (!mounted) return;
+    }
     Navigator.of(context).pop();
   }
 
@@ -323,10 +396,12 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
         ? AppColors.incomeFor(context)
         : AppColors.expenseFor(context);
     final parsedAmount =
-        CurrencyFormatter.parseVnd(_amountController.text) ?? 0;
+        CurrencyFormatter.evaluateExpression(_amountController.text) ?? 0;
+    final hasExprOp = RegExp(r'[+\-×÷]').hasMatch(_amountController.text);
     final showBudgetHeadsUp =
         _type == CashEntryType.expense && parsedAmount >= 1500000;
     final isEditing = widget.initialEntry != null;
+    final templates = widget.templateService?.templates ?? const [];
     final maxHeight = MediaQuery.sizeOf(context).height * 0.90;
 
     return ConstrainedBox(
@@ -348,6 +423,34 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
                 AppSpacing.md,
               ),
               children: [
+                if (!isEditing && templates.isNotEmpty) ...[
+                  SizedBox(
+                    height: 34,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: templates.length,
+                      separatorBuilder: (_, _) => const SizedBox(width: 6),
+                      itemBuilder: (context, idx) {
+                        final t = templates[idx];
+                        return ActionChip(
+                          visualDensity: VisualDensity.compact,
+                          avatar: Icon(
+                            t.isRecurring
+                                ? LucideIcons.repeat
+                                : LucideIcons.zap,
+                            size: 13,
+                            color: scheme.primary,
+                          ),
+                          label: Text(
+                            '${t.title} · ${CurrencyFormatter.formatCompactVnd(t.amount)}',
+                          ),
+                          onPressed: () => _applyTemplate(t),
+                        );
+                      },
+                    ),
+                  ),
+                  const AppGap.xs(),
+                ],
                 // 1. Hero Amount & Title Card
                 AppCard(
                   padding: const EdgeInsets.all(AppSpacing.sm),
@@ -384,11 +487,12 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
                       const AppGap.xs(),
                       TextField(
                         controller: _amountController,
-                        keyboardType: TextInputType.number,
-                        inputFormatters: const [VndThousandsInputFormatter()],
-                        onChanged: (_) => setState(() {
-                          _validationError = null;
-                        }),
+                        readOnly: true,
+                        showCursor: true,
+                        onTap: () {
+                          FocusScope.of(context).unfocus();
+                          setState(() => _showCalculator = true);
+                        },
                         style: textTheme.headlineSmall?.copyWith(
                           color: activeTypeColor,
                           fontWeight: FontWeight.w800,
@@ -398,6 +502,22 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
                           isDense: true,
                           hintText: '0',
                           suffixText: '₫',
+                          suffixIcon: IconButton(
+                            tooltip: 'Bàn phím máy tính',
+                            onPressed: () {
+                              FocusScope.of(context).unfocus();
+                              setState(
+                                () => _showCalculator = !_showCalculator,
+                              );
+                            },
+                            icon: Icon(
+                              LucideIcons.calculator,
+                              size: 18,
+                              color: _showCalculator
+                                  ? scheme.primary
+                                  : scheme.onSurfaceVariant,
+                            ),
+                          ),
                           suffixStyle: textTheme.titleMedium?.copyWith(
                             color: activeTypeColor,
                             fontWeight: FontWeight.w800,
@@ -413,6 +533,16 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
                           ),
                         ),
                       ),
+                      if (hasExprOp && parsedAmount > 0) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          '= ${CurrencyFormatter.formatVnd(parsedAmount)}',
+                          style: textTheme.labelMedium?.copyWith(
+                            color: scheme.primary,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
                       const AppGap.xs(),
                       SingleChildScrollView(
                         scrollDirection: Axis.horizontal,
@@ -433,6 +563,7 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
                                       _amountController.text =
                                           CurrencyFormatter.formatThousands(
                                             q.value,
+                                            separator: '.',
                                           );
                                       _validationError = null;
                                     }),
@@ -702,21 +833,44 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
                 // 3. Note Card
                 AppCard(
                   padding: const EdgeInsets.all(AppSpacing.sm),
-                  child: TextField(
-                    controller: _noteController,
-                    maxLines: 2,
-                    minLines: 1,
-                    textAlignVertical: TextAlignVertical.center,
-                    decoration: const InputDecoration(
-                      isDense: true,
-                      hintText: 'Ghi chú thêm (tùy chọn)',
-                      prefixIcon: Icon(Icons.notes_outlined, size: 18),
-                      contentPadding: EdgeInsets.symmetric(vertical: 10),
-                      border: InputBorder.none,
-                      enabledBorder: InputBorder.none,
-                      focusedBorder: InputBorder.none,
-                      filled: false,
-                    ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.notes_outlined,
+                            size: 16,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            'Ghi chú',
+                            style: textTheme.labelSmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const AppGap.xs(),
+                      TextField(
+                        controller: _noteController,
+                        minLines: 3,
+                        maxLines: 3,
+                        textAlignVertical: TextAlignVertical.top,
+                        decoration: InputDecoration(
+                          hintText: 'Ghi chú thêm (tùy chọn)...',
+                          filled: true,
+                          fillColor: softBg,
+                          contentPadding: const EdgeInsets.all(AppSpacing.sm),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(AppRadius.md),
+                            borderSide: BorderSide.none,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
                 const AppGap.sm(),
@@ -1043,9 +1197,63 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
                     ],
                   ),
                 ),
+                if (!isEditing && widget.templateService != null) ...[
+                  const AppGap.sm(),
+                  AppCard(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.sm,
+                      vertical: AppSpacing.xs,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(
+                              LucideIcons.repeat,
+                              size: 16,
+                              color: scheme.primary,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'Giao dịch định kỳ',
+                                style: textTheme.titleSmall,
+                              ),
+                            ),
+                            AppSwitch(
+                              value: _isRecurring,
+                              onChanged: (v) =>
+                                  setState(() => _isRecurring = v),
+                            ),
+                          ],
+                        ),
+                        if (_isRecurring) ...[
+                          const AppGap.sm(),
+                          _buildRecurringFrequencyBar(context),
+                          const AppGap.xs(),
+                          _buildRecurringDetailPicker(context),
+                          const AppGap.xs(),
+                          _buildRecurringTimeRow(context),
+                          const AppGap.xs(),
+                          _buildRecurringNextRunBanner(context),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
+          if (_showCalculator)
+            CalculatorKeypad(
+              expression: _amountController.text,
+              onExpressionChanged: (next) => setState(() {
+                _amountController.text = next;
+                _validationError = null;
+              }),
+              onDone: _evaluateCalculator,
+            ),
           Container(
             decoration: BoxDecoration(
               color: isLight ? AppColors.lightCard : AppColors.darkCard,
@@ -1085,6 +1293,439 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
                     ),
                   ],
                 ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  TransactionTemplate _buildRecurringSchedule({
+    required String id,
+    required String title,
+    required int amount,
+    required String? note,
+    required DateTime now,
+  }) {
+    final base = TransactionTemplate(
+      id: id,
+      title: title,
+      amount: amount,
+      type: _type,
+      category: _category,
+      walletName: _wallet,
+      note: note,
+      isRecurring: true,
+      frequency: _recurringFrequency,
+      weekday: _recurringFrequency == RecurringFrequency.weekly
+          ? _recurringWeekday
+          : null,
+      dayOfMonth:
+          _recurringFrequency == RecurringFrequency.monthly ||
+              _recurringFrequency == RecurringFrequency.yearly
+          ? _recurringDayOfMonth
+          : null,
+      monthOfYear: _recurringFrequency == RecurringFrequency.yearly
+          ? _recurringMonth
+          : null,
+      hour: _recurringTime.hour,
+      minute: _recurringTime.minute,
+      lastRunAt: now,
+    );
+    return base.copyWith(nextRunAt: base.nextAfter(now));
+  }
+
+  Future<void> _pickRecurringTime() async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: _recurringTime,
+    );
+    if (picked != null && mounted) {
+      setState(() => _recurringTime = picked);
+    }
+  }
+
+  Future<void> _pickRecurringMonthDay() async {
+    final picked = await showModalBottomSheet<int>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.md,
+            0,
+            AppSpacing.md,
+            AppSpacing.md,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Chọn ngày trong tháng',
+                      style: Theme.of(ctx).textTheme.titleMedium,
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () => Navigator.of(ctx).pop(1),
+                    child: const Text('Đầu tháng'),
+                  ),
+                  TextButton(
+                    onPressed: () => Navigator.of(ctx).pop(31),
+                    child: const Text('Cuối tháng'),
+                  ),
+                ],
+              ),
+              const AppGap.xs(),
+              GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: 31,
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 7,
+                  mainAxisSpacing: 8,
+                  crossAxisSpacing: 8,
+                  childAspectRatio: 1,
+                ),
+                itemBuilder: (context, idx) {
+                  final day = idx + 1;
+                  final selected = _recurringDayOfMonth == day;
+                  final scheme = Theme.of(ctx).colorScheme;
+                  return InkWell(
+                    borderRadius: BorderRadius.circular(AppRadius.sm),
+                    onTap: () => Navigator.of(ctx).pop(day),
+                    child: Container(
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: selected
+                            ? scheme.primary
+                            : scheme.surfaceContainerHighest.withValues(alpha: 0.6),
+                        borderRadius: BorderRadius.circular(AppRadius.sm),
+                      ),
+                      child: Text(
+                        '$day',
+                        style: Theme.of(ctx).textTheme.labelMedium?.copyWith(
+                          color: selected ? scheme.onPrimary : scheme.onSurface,
+                          fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (picked != null && mounted) {
+      setState(() => _recurringDayOfMonth = picked);
+    }
+  }
+
+  Future<void> _pickRecurringYearDate() async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: DateTime(
+        now.year,
+        _recurringMonth,
+        _recurringDayOfMonth.clamp(1, 28),
+      ),
+      firstDate: DateTime(now.year, 1, 1),
+      lastDate: DateTime(now.year + 1, 12, 31),
+    );
+    if (picked != null && mounted) {
+      setState(() {
+        _recurringMonth = picked.month;
+        _recurringDayOfMonth = picked.day;
+      });
+    }
+  }
+
+  Widget _buildRecurringFrequencyBar(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final isLight = Theme.of(context).brightness == Brightness.light;
+    final trackBg = isLight
+        ? AppColors.lightSoftSurface
+        : AppColors.darkSoftSurface;
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: trackBg,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+      ),
+      child: Row(
+        children: RecurringFrequency.values.map((f) {
+          final selected = _recurringFrequency == f;
+          final shortLabel = switch (f) {
+            RecurringFrequency.daily => 'Ngày',
+            RecurringFrequency.weekly => 'Tuần',
+            RecurringFrequency.monthly => 'Tháng',
+            RecurringFrequency.yearly => 'Năm',
+          };
+          return Expanded(
+            child: InkWell(
+              borderRadius: BorderRadius.circular(AppRadius.sm),
+              onTap: () => setState(() => _recurringFrequency = f),
+              child: AnimatedContainer(
+                duration: AppDurations.fast,
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                decoration: BoxDecoration(
+                  color: selected
+                      ? (isLight ? Colors.white : AppColors.darkCard)
+                      : Colors.transparent,
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                  boxShadow: selected ? AppShadows.subtle(isLight) : null,
+                ),
+                alignment: Alignment.center,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    shortLabel,
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                      color: selected
+                          ? scheme.primary
+                          : scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+        }).toList(),
+      ),
+    );
+  }
+
+  Widget _buildRecurringRowShell(
+    BuildContext context, {
+    required IconData icon,
+    required String label,
+    required Widget trailing,
+    VoidCallback? onTap,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    final isLight = Theme.of(context).brightness == Brightness.light;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(AppRadius.sm),
+      child: Container(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.sm,
+          vertical: AppSpacing.xs + 2,
+        ),
+        decoration: BoxDecoration(
+          color: isLight
+              ? AppColors.lightSoftSurface
+              : AppColors.darkSoftSurface,
+          borderRadius: BorderRadius.circular(AppRadius.sm),
+        ),
+        child: Row(
+          children: [
+            Icon(icon, size: 15, color: scheme.onSurfaceVariant),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                label,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+            trailing,
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRecurringTimeRow(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final timeLabel =
+        '${_recurringTime.hour.toString().padLeft(2, '0')}:${_recurringTime.minute.toString().padLeft(2, '0')}';
+    return _buildRecurringRowShell(
+      context,
+      icon: LucideIcons.clock,
+      label: 'Giờ tự ghi',
+      onTap: _pickRecurringTime,
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            timeLabel,
+            style: Theme.of(context).textTheme.labelLarge?.copyWith(
+              color: scheme.primary,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(width: 4),
+          Icon(
+            LucideIcons.chevronRight,
+            size: 15,
+            color: scheme.onSurfaceVariant,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRecurringDetailPicker(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final isLight = Theme.of(context).brightness == Brightness.light;
+    switch (_recurringFrequency) {
+      case RecurringFrequency.daily:
+        return const SizedBox.shrink();
+      case RecurringFrequency.weekly:
+        const weekdays = [
+          (1, 'T2'),
+          (2, 'T3'),
+          (3, 'T4'),
+          (4, 'T5'),
+          (5, 'T6'),
+          (6, 'T7'),
+          (7, 'CN'),
+        ];
+        return Row(
+          children: weekdays.map((entry) {
+            final selected = _recurringWeekday == entry.$1;
+            return Expanded(
+              child: Padding(
+                padding: EdgeInsets.only(right: entry.$1 < 7 ? 4 : 0),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                  onTap: () => setState(() => _recurringWeekday = entry.$1),
+                  child: AnimatedContainer(
+                    duration: AppDurations.fast,
+                    height: 36,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: selected
+                          ? scheme.primary
+                          : (isLight
+                                ? AppColors.lightSoftSurface
+                                : AppColors.darkSoftSurface),
+                      borderRadius: BorderRadius.circular(AppRadius.sm),
+                    ),
+                    child: Text(
+                      entry.$2,
+                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                        color: selected
+                            ? scheme.onPrimary
+                            : scheme.onSurface,
+                        fontWeight: selected
+                            ? FontWeight.w700
+                            : FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            );
+          }).toList(),
+        );
+      case RecurringFrequency.monthly:
+        final dayText = _recurringDayOfMonth == 31
+            ? 'Ngày 31 (Cuối tháng)'
+            : 'Ngày $_recurringDayOfMonth';
+        return _buildRecurringRowShell(
+          context,
+          icon: LucideIcons.calendar,
+          label: 'Ngày lặp hằng tháng',
+          onTap: _pickRecurringMonthDay,
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                dayText,
+                style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                  color: scheme.primary,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(width: 4),
+              Icon(
+                LucideIcons.chevronRight,
+                size: 15,
+                color: scheme.onSurfaceVariant,
+              ),
+            ],
+          ),
+        );
+      case RecurringFrequency.yearly:
+        final dateText =
+            '${_recurringDayOfMonth.toString().padLeft(2, '0')} tháng ${_recurringMonth.toString().padLeft(2, '0')}';
+        return _buildRecurringRowShell(
+          context,
+          icon: LucideIcons.calendarDays,
+          label: 'Ngày lặp hằng năm',
+          onTap: _pickRecurringYearDate,
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                dateText,
+                style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                  color: scheme.primary,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(width: 4),
+              Icon(
+                LucideIcons.chevronRight,
+                size: 15,
+                color: scheme.onSurfaceVariant,
+              ),
+            ],
+          ),
+        );
+    }
+  }
+
+  Widget _buildRecurringNextRunBanner(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final now = DateTime.now();
+    final preview = _buildRecurringSchedule(
+      id: 'preview',
+      title: '',
+      amount: 0,
+      note: null,
+      now: now,
+    );
+    final next = preview.nextRunAt ?? now;
+    const wdNames = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+    final wd = wdNames[(next.weekday - 1).clamp(0, 6)];
+    final dd = next.day.toString().padLeft(2, '0');
+    final mm = next.month.toString().padLeft(2, '0');
+    final hh = next.hour.toString().padLeft(2, '0');
+    final min = next.minute.toString().padLeft(2, '0');
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.sm,
+        vertical: AppSpacing.xs,
+      ),
+      decoration: BoxDecoration(
+        color: scheme.primary.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+      ),
+      child: Row(
+        children: [
+          Icon(LucideIcons.calendarClock, size: 14, color: scheme.primary),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              'Lần lặp tiếp theo: $wd, $dd/$mm/${next.year} · $hh:$min',
+              style: textTheme.labelSmall?.copyWith(
+                color: scheme.primary,
+                fontWeight: FontWeight.w600,
               ),
             ),
           ),

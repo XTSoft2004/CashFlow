@@ -19,6 +19,7 @@ import android.os.Looper
 import android.os.PowerManager
 import android.provider.MediaStore
 import android.provider.Settings
+import android.speech.RecognizerIntent
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -39,6 +40,7 @@ class MainActivity : FlutterFragmentActivity() {
     private var pendingWidgetAction: String? = null
     private var pendingPermissionResult: MethodChannel.Result? = null
     private var pendingPermissionRequestCode: Int = 0
+    private var pendingVoiceResult: MethodChannel.Result? = null
 
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
@@ -55,21 +57,27 @@ class MainActivity : FlutterFragmentActivity() {
 
     private fun captureTappedEntryId(intent: Intent?) {
         val tappedId = intent?.getStringExtra("entryId")?.trim()?.takeIf { it.isNotEmpty() } ?: return
-        pendingTappedEntryId = tappedId
-        notificationChannel?.let { ch ->
+        val ch = notificationChannel
+        if (ch != null) {
+            pendingTappedEntryId = null
             mainHandler.post {
                 ch.invokeMethod("onTransactionNotificationTapped", tappedId)
             }
+        } else {
+            pendingTappedEntryId = tappedId
         }
     }
 
     private fun captureWidgetAction(intent: Intent?) {
         val action = intent?.getStringExtra("widgetAction")?.trim()?.takeIf { it.isNotEmpty() } ?: return
-        pendingWidgetAction = action
-        notificationChannel?.let { ch ->
+        val ch = notificationChannel
+        if (ch != null) {
+            pendingWidgetAction = null
             mainHandler.post {
                 ch.invokeMethod("onWidgetAction", action)
             }
+        } else {
+            pendingWidgetAction = action
         }
     }
 
@@ -216,6 +224,9 @@ class MainActivity : FlutterFragmentActivity() {
                     }
                     "getDeviceBrand" -> {
                         result.success(Build.MANUFACTURER.orEmpty().lowercase())
+                    }
+                    "startVoiceInput" -> {
+                        startVoiceInput(result)
                     }
                     else -> result.notImplemented()
                 }
@@ -456,6 +467,40 @@ class MainActivity : FlutterFragmentActivity() {
             pendingPermissionResult?.success(granted)
             pendingPermissionResult = null
             pendingPermissionRequestCode = 0
+        }
+    }
+
+    private fun startVoiceInput(result: MethodChannel.Result) {
+        pendingVoiceResult?.success(null)
+        pendingVoiceResult = result
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "vi-VN")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Nói giao dịch (vd: Ăn trưa 45k tiền mặt)")
+        }
+        val launched = runCatching {
+            @Suppress("DEPRECATION")
+            startActivityForResult(intent, 9402)
+            true
+        }.getOrDefault(false)
+        if (!launched) {
+            pendingVoiceResult = null
+            result.success(null)
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 9402 && pendingVoiceResult != null) {
+            val text = if (resultCode == RESULT_OK) {
+                data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.trim()
+            } else {
+                null
+            }
+            pendingVoiceResult?.success(text)
+            pendingVoiceResult = null
         }
     }
 

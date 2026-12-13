@@ -4,6 +4,7 @@ import 'package:cash_flow/core/utils/bank_notification_parser.dart';
 import 'package:cash_flow/core/utils/currency_formatter.dart';
 import 'package:cash_flow/core/utils/home_widget_snapshot.dart';
 import 'package:cash_flow/core/utils/location_clusterer.dart';
+import 'package:cash_flow/core/utils/natural_transaction_parser.dart';
 import 'package:cash_flow/core/utils/reverse_geocoder.dart';
 import 'package:cash_flow/core/utils/vietqr_parser.dart';
 import 'package:cash_flow/data/repositories/in_memory_budget_repository.dart';
@@ -12,11 +13,14 @@ import 'package:cash_flow/data/repositories/in_memory_category_tag_repository.da
 import 'package:cash_flow/data/services/bank_notification_bridge.dart';
 import 'package:cash_flow/data/services/learned_category_service.dart';
 import 'package:cash_flow/data/services/local_cash_storage_service.dart';
+import 'package:cash_flow/data/services/template_service.dart';
 import 'package:cash_flow/domain/models/budget_limit.dart';
 import 'package:cash_flow/domain/models/cash_entry.dart';
 import 'package:cash_flow/domain/models/category_item.dart';
 import 'package:cash_flow/domain/models/tag_item.dart';
 import 'package:cash_flow/domain/models/transaction_filter.dart';
+import 'package:cash_flow/domain/models/transaction_template.dart';
+import 'package:cash_flow/ui/components/organisms/cashflow_map_view.dart';
 import 'package:cash_flow/ui/features/auto_sync/view_models/auto_sync_view_model.dart';
 import 'package:cash_flow/ui/features/onboarding/views/permission_checklist_screen.dart';
 import 'package:cash_flow/ui/features/onboarding/views/splash_screen.dart';
@@ -908,6 +912,120 @@ void main() {
         ),
         'Food',
       );
+    });
+
+    test('CurrencyFormatter.evaluateExpression computes calculator math', () {
+      expect(CurrencyFormatter.evaluateExpression('45000+15000×2'), 75000);
+      expect(CurrencyFormatter.evaluateExpression('100000÷2-10000'), 40000);
+      expect(
+        CurrencyFormatter.formatExpression('1000000+50000'),
+        '1.000.000+50.000',
+      );
+      expect(CurrencyFormatter.formatExpression('177777777'), '177.777.777');
+    });
+
+    test('NaturalTransactionParser extracts title, amount, wallet, category', () {
+      final lunch = NaturalTransactionParser.parse(
+        'ăn trưa 45k tiền mặt',
+        availableWallets: const ['Tiền mặt', 'MoMo', 'Vietcombank'],
+      );
+      expect(lunch.amount, 45000);
+      expect(lunch.type, CashEntryType.expense);
+      expect(lunch.category, 'Food');
+      expect(lunch.walletName, 'Tiền mặt');
+      expect(lunch.title, 'Ăn trưa');
+
+      final salary = NaturalTransactionParser.parse(
+        'nhận lương 15tr vcb',
+        availableWallets: const ['Tiền mặt', 'Vietcombank'],
+      );
+      expect(salary.amount, 15000000);
+      expect(salary.type, CashEntryType.income);
+      expect(salary.category, 'Salary');
+      expect(salary.walletName, 'Vietcombank');
+    });
+
+    test('TemplateService.applyDueRecurring creates due entries once', () async {
+      final repo = InMemoryCashEntryRepository(
+        storage: LocalCashStorageService(),
+      );
+      final service = TemplateService();
+      await service.saveTemplate(
+        TransactionTemplate(
+          id: 'tpl-rent',
+          title: 'Tiền nhà',
+          amount: 3500000,
+          type: CashEntryType.expense,
+          category: 'Housing',
+          walletName: 'Vietcombank',
+          isRecurring: true,
+          frequency: RecurringFrequency.monthly,
+          nextRunAt: DateTime(2026, 12, 1, 8, 0),
+        ),
+      );
+      final created = await service.applyDueRecurring(
+        repo,
+        now: DateTime(2026, 12, 13, 12, 0),
+      );
+      expect(created, 1);
+      final entries = (await repo.fetchEntries()).when(
+        ok: (list) => list,
+        err: (_) => const <CashEntry>[],
+      );
+      expect(entries.any((e) => e.title == 'Tiền nhà' && e.amount == 3500000), isTrue);
+      expect(service.templates.first.nextRunAt, DateTime(2027, 1, 1, 8, 0));
+    });
+
+    test('TransactionTemplate.nextAfter handles weekly and end-of-month clamping', () {
+      const weekly = TransactionTemplate(
+        id: 'w1',
+        title: 'Cafe',
+        amount: 45000,
+        type: CashEntryType.expense,
+        category: 'Food',
+        walletName: 'Tiền mặt',
+        isRecurring: true,
+        frequency: RecurringFrequency.weekly,
+        weekday: DateTime.monday,
+        hour: 9,
+        minute: 30,
+      );
+      // From Sunday 2026-12-13 -> next Monday 2026-12-14 09:30
+      expect(
+        weekly.nextAfter(DateTime(2026, 12, 13, 13, 0)),
+        DateTime(2026, 12, 14, 9, 30),
+      );
+
+      const monthEnd = TransactionTemplate(
+        id: 'm31',
+        title: 'Lương',
+        amount: 10000000,
+        type: CashEntryType.income,
+        category: 'Salary',
+        walletName: 'Vietcombank',
+        isRecurring: true,
+        frequency: RecurringFrequency.monthly,
+        dayOfMonth: 31,
+        hour: 8,
+        minute: 0,
+      );
+      // From Jan 31 -> Feb 28 (non-leap 2026), not March 3
+      expect(
+        monthEnd.nextAfter(DateTime(2026, 1, 31, 9, 0)),
+        DateTime(2026, 2, 28, 8, 0),
+      );
+    });
+
+    test('CashFlowGeoBounds.contains filters coordinates inside viewport', () {
+      const bounds = CashFlowGeoBounds(
+        south: 16.44,
+        north: 16.47,
+        west: 107.58,
+        east: 107.61,
+      );
+      expect(bounds.contains(16.4530, 107.5985), isTrue);
+      expect(bounds.contains(16.5000, 107.5985), isFalse);
+      expect(bounds.contains(16.4530, 107.6500), isFalse);
     });
   });
 }

@@ -10,6 +10,7 @@ import 'package:cash_flow/data/repositories/sqlite_category_tag_repository.dart'
 import 'package:cash_flow/data/services/app_settings_storage.dart';
 import 'package:cash_flow/data/services/learned_category_service.dart';
 import 'package:cash_flow/data/services/local_cash_storage_service.dart';
+import 'package:cash_flow/data/services/template_service.dart';
 import 'package:cash_flow/domain/repositories/budget_repository.dart';
 import 'package:cash_flow/domain/repositories/cash_entry_repository.dart';
 import 'package:cash_flow/domain/repositories/category_tag_repository.dart';
@@ -31,6 +32,7 @@ class AppDependencies {
     required this.autoSyncViewModel,
     required this.settingsViewModel,
     required this.learnedCategoryService,
+    required this.templateService,
   });
 
   factory AppDependencies.create() {
@@ -60,6 +62,9 @@ class AppDependencies {
     final learnedCategoryService = LearnedCategoryService(
       settingsStorage: settingsStorage,
     );
+    final templateService = TemplateService(
+      settingsStorage: settingsStorage,
+    );
     final settingsViewModel = SettingsViewModel(
       repository: repository,
       settingsStorage: settingsStorage,
@@ -70,6 +75,7 @@ class AppDependencies {
       budgetRepository: budgetRepo,
       categoryTagRepository: categoryTagRepo,
       learnedCategoryService: learnedCategoryService,
+      templateService: templateService,
       dashboardViewModel: DashboardViewModel(
         repository: repository,
         budgetRepository: budgetRepo,
@@ -105,6 +111,7 @@ class AppDependencies {
   final AutoSyncViewModel autoSyncViewModel;
   final SettingsViewModel settingsViewModel;
   final LearnedCategoryService learnedCategoryService;
+  final TemplateService templateService;
 
   void dispose() {
     dashboardViewModel.dispose();
@@ -112,5 +119,6 @@ class AppDependencies {
     analyticsViewModel.dispose();
     autoSyncViewModel.dispose();
     settingsViewModel.dispose();
+    templateService.dispose();
   }
 }

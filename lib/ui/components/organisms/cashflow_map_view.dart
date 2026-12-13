@@ -14,6 +14,41 @@ import 'package:cash_flow/core/theme/app_tokens.dart';
 import 'package:cash_flow/core/utils/currency_formatter.dart';
 import 'package:cash_flow/core/utils/location_clusterer.dart';
 
+/// Geographic bounding box for filtering items visible inside the map viewport.
+@immutable
+class CashFlowGeoBounds {
+  const CashFlowGeoBounds({
+    required this.south,
+    required this.north,
+    required this.west,
+    required this.east,
+  });
+
+  final double south;
+  final double north;
+  final double west;
+  final double east;
+
+  bool contains(double latitude, double longitude) {
+    if (latitude < south || latitude > north) return false;
+    if (west <= east) {
+      return longitude >= west && longitude <= east;
+    }
+    return longitude >= west || longitude <= east;
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is CashFlowGeoBounds &&
+      other.south == south &&
+      other.north == north &&
+      other.west == west &&
+      other.east == east;
+
+  @override
+  int get hashCode => Object.hash(south, north, west, east);
+}
+
 /// Immutable marker descriptor for [CashFlowMapView].
 @immutable
 class CashFlowMapMarker {
@@ -59,6 +94,7 @@ class CashFlowMapView extends StatefulWidget {
     this.clusterExpandZoom = 15.5,
     this.focusUserCity = false,
     this.cityWideZoom = 12.2,
+    this.onViewportChanged,
   });
 
   final List<CashFlowMapMarker> markers;
@@ -71,6 +107,7 @@ class CashFlowMapView extends StatefulWidget {
   final double clusterExpandZoom;
   final bool focusUserCity;
   final double cityWideZoom;
+  final ValueChanged<CashFlowGeoBounds>? onViewportChanged;
 
   @override
   State<CashFlowMapView> createState() => _CashFlowMapViewState();
@@ -547,6 +584,29 @@ class _CashFlowMapViewState extends State<CashFlowMapView> {
           ),
         );
       }
+      unawaited(_notifyViewportChanged());
+    }
+  }
+
+  Future<void> _notifyViewportChanged() async {
+    final callback = widget.onViewportChanged;
+    final controller = _controller;
+    if (callback == null || controller == null || _isDisposed || !mounted) {
+      return;
+    }
+    try {
+      final region = await controller.getVisibleRegion();
+      if (_isDisposed || !mounted) return;
+      callback(
+        CashFlowGeoBounds(
+          south: region.southwest.latitude,
+          north: region.northeast.latitude,
+          west: region.southwest.longitude,
+          east: region.northeast.longitude,
+        ),
+      );
+    } catch (_) {
+      // Map controller may not be ready yet during rapid teardown.
     }
   }
 
@@ -604,7 +664,9 @@ class _CashFlowMapViewState extends State<CashFlowMapView> {
   }
 
   void _handleCameraIdle() {
-    if (!widget.enableClustering || _isDisposed || !mounted) return;
+    if (_isDisposed || !mounted) return;
+    unawaited(_notifyViewportChanged());
+    if (!widget.enableClustering) return;
     final zoom = _controller?.cameraPosition?.zoom;
     if (zoom == null) return;
     _currentZoom = zoom;

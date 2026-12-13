@@ -133,6 +133,16 @@ class BankNotificationBridge {
     }
   }
 
+  Future<String?> startVoiceInput() async {
+    try {
+      final text = await _methodChannel.invokeMethod<String>('startVoiceInput');
+      final trimmed = text?.trim();
+      return (trimmed == null || trimmed.isEmpty) ? null : trimmed;
+    } catch (_) {
+      return null;
+    }
+  }
+
   static final StreamController<String> _tapController =
       StreamController<String>.broadcast();
   static final StreamController<String> _widgetActionController =

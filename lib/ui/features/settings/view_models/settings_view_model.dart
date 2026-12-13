@@ -77,6 +77,7 @@ class SettingsViewModel extends ChangeNotifier {
   SettingsViewModel({required this._repository, this._settingsStorage});
 
   final CashEntryRepository _repository;
+  CashEntryRepository get repository => _repository;
   final AppSettingsStorage? _settingsStorage;
 
   SettingsState _state = const SettingsState();

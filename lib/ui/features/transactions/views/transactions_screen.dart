@@ -3,7 +3,9 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:cash_flow/core/theme/app_colors.dart';
 import 'package:cash_flow/core/theme/app_tokens.dart';
 import 'package:cash_flow/core/utils/currency_formatter.dart';
+import 'package:cash_flow/data/services/template_service.dart';
 import 'package:cash_flow/domain/models/cash_entry.dart';
+import 'package:cash_flow/domain/models/transaction_template.dart';
 import 'package:cash_flow/domain/repositories/category_tag_repository.dart';
 import 'package:cash_flow/ui/components/atoms/app_badge.dart';
 import 'package:cash_flow/ui/components/atoms/app_gap.dart';
@@ -14,6 +16,8 @@ import 'package:cash_flow/ui/features/dashboard/views/widgets/cash_entry_list_it
 import 'package:cash_flow/ui/features/transactions/view_models/transactions_view_model.dart';
 import 'package:cash_flow/ui/features/transactions/views/transactions_map_screen.dart';
 import 'package:cash_flow/ui/features/transactions/views/widgets/add_transaction_sheet.dart';
+import 'package:cash_flow/ui/features/transactions/views/widgets/recurring_transaction_sheet.dart';
+import 'package:cash_flow/ui/features/transactions/views/widgets/recurring_transactions_view.dart';
 import 'package:cash_flow/ui/features/transactions/views/widgets/transaction_calendar_view.dart';
 import 'package:cash_flow/ui/features/transactions/views/widgets/transaction_detail_sheet.dart';
 import 'package:cash_flow/ui/features/transactions/views/widgets/transaction_filter_sheet.dart';
@@ -23,10 +27,12 @@ class TransactionsScreen extends StatefulWidget {
     super.key,
     required this.viewModel,
     this.categoryTagRepository,
+    this.templateService,
   });
 
   final TransactionsViewModel viewModel;
   final CategoryTagRepository? categoryTagRepository;
+  final TemplateService? templateService;
 
   @override
   State<TransactionsScreen> createState() => _TransactionsScreenState();
@@ -79,7 +85,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
     return Scaffold(
       appBar: CashFlowHeader(
         title: 'Giao dịch',
-        subtitle: 'Xem theo ngày hoặc lịch',
+        subtitle: 'Xem theo ngày, lịch hoặc định kỳ',
         actions: [
           CashFlowHeaderAction(
             icon: LucideIcons.mapPin,
@@ -104,9 +110,11 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
         listenable: widget.viewModel,
         builder: (context, _) {
           final state = widget.viewModel.state;
-          final activeMode = state.mode == TransactionsViewMode.calendar
-              ? TransactionsViewMode.calendar
-              : TransactionsViewMode.list;
+          final activeMode = switch (state.mode) {
+            TransactionsViewMode.calendar => TransactionsViewMode.calendar,
+            TransactionsViewMode.recurring => TransactionsViewMode.recurring,
+            _ => TransactionsViewMode.list,
+          };
 
           final entries = activeMode == TransactionsViewMode.calendar
               ? state.monthEntries
@@ -143,54 +151,62 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                           label: 'Lịch',
                           icon: LucideIcons.calendar,
                         ),
+                        AppSegmentOption(
+                          value: TransactionsViewMode.recurring,
+                          label: 'Định kỳ',
+                          icon: LucideIcons.repeat,
+                        ),
                       ],
                     ),
-                    const AppGap.xs(),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        vertical: AppSpacing.xs + 2,
-                      ),
-                      decoration: BoxDecoration(
-                        border: Border(bottom: BorderSide(color: borderColor)),
-                      ),
-                      child: IntrinsicHeight(
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: _CompactSummaryCell(
-                                label: 'Thu',
-                                value:
-                                    '+${CurrencyFormatter.formatVnd(totalIncome)}',
-                                color: AppColors.incomeFor(context),
+                    if (activeMode != TransactionsViewMode.recurring) ...[
+                      const AppGap.xs(),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: AppSpacing.xs + 2,
+                        ),
+                        decoration: BoxDecoration(
+                          border: Border(bottom: BorderSide(color: borderColor)),
+                        ),
+                        child: IntrinsicHeight(
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: _CompactSummaryCell(
+                                  label: 'Thu',
+                                  value:
+                                      '+${CurrencyFormatter.formatVnd(totalIncome)}',
+                                  color: AppColors.incomeFor(context),
+                                ),
                               ),
-                            ),
-                            VerticalDivider(width: 1, color: borderColor),
-                            Expanded(
-                              child: _CompactSummaryCell(
-                                label: 'Chi',
-                                value:
-                                    '-${CurrencyFormatter.formatVnd(totalExpense)}',
-                                color: AppColors.expenseFor(context),
+                              VerticalDivider(width: 1, color: borderColor),
+                              Expanded(
+                                child: _CompactSummaryCell(
+                                  label: 'Chi',
+                                  value:
+                                      '-${CurrencyFormatter.formatVnd(totalExpense)}',
+                                  color: AppColors.expenseFor(context),
+                                ),
                               ),
-                            ),
-                            VerticalDivider(width: 1, color: borderColor),
-                            Expanded(
-                              child: _CompactSummaryCell(
-                                label: 'Giao dịch',
-                                value: '${entries.length}',
-                                color: Theme.of(context).colorScheme.onSurface,
+                              VerticalDivider(width: 1, color: borderColor),
+                              Expanded(
+                                child: _CompactSummaryCell(
+                                  label: 'Giao dịch',
+                                  value: '${entries.length}',
+                                  color: Theme.of(context).colorScheme.onSurface,
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
-                    ),
+                    ],
                   ],
                 ),
               ),
-              if (!state.filter.isDefault ||
-                  (state.monthFilterEnabled &&
-                      activeMode != TransactionsViewMode.calendar))
+              if (activeMode != TransactionsViewMode.recurring &&
+                  (!state.filter.isDefault ||
+                      (state.monthFilterEnabled &&
+                          activeMode != TransactionsViewMode.calendar)))
                 Padding(
                   padding: const EdgeInsets.fromLTRB(
                     AppSpacing.sm,
@@ -257,6 +273,14 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                       onTapEntry: (entry) => _openDetailSheet(context, entry),
                       onDeleteEntry: widget.viewModel.deleteEntry,
                     ),
+                    TransactionsViewMode.recurring => RecurringTransactionsView(
+                      key: const ValueKey('tx-recurring'),
+                      templateService: widget.templateService,
+                      onCreateRecurring: _openCreateRecurringSheet,
+                      onEditRecurring: (t) =>
+                          _openCreateRecurringSheet(initialTemplate: t),
+                      onRunNow: _runRecurringNow,
+                    ),
                     _ => _DailyGroupedList(
                       key: const ValueKey('tx-list'),
                       grouped: state.groupedByDay,
@@ -274,6 +298,45 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
           );
         },
       ),
+    );
+  }
+
+  void _openCreateRecurringSheet({TransactionTemplate? initialTemplate}) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: false,
+      builder: (_) => RecurringTransactionSheet(
+        templateService: widget.templateService,
+        categoryTagRepository: widget.categoryTagRepository,
+        initialTemplate: initialTemplate,
+        onRecordFirstEntry: widget.viewModel.addEntry,
+      ),
+    );
+  }
+
+  Future<void> _runRecurringNow(TransactionTemplate template) async {
+    final now = DateTime.now();
+    await widget.viewModel.addEntry(
+      CashEntry(
+        id: 'rec-manual-${now.microsecondsSinceEpoch}',
+        title: template.title,
+        amount: template.amount,
+        type: template.type,
+        category: template.category,
+        occurredAt: now,
+        walletName: template.walletName,
+        note: template.note ?? 'Giao dịch định kỳ (${template.frequency.label})',
+        source: CashEntrySource.manual,
+      ),
+    );
+    await widget.templateService?.saveTemplate(
+      template.copyWith(lastRunAt: now),
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Đã ghi "${template.title}" vào giao dịch')),
     );
   }
 
