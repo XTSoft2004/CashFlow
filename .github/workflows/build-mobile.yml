@@ -15,16 +15,32 @@ jobs:
     name: Compute Version
     runs-on: ubuntu-latest
     outputs:
-      num: ${{ steps.ver.outputs.num }}
+      name: ${{ steps.ver.outputs.name }}
+      code: ${{ steps.ver.outputs.code }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: Get commit count
+      - name: Compute semantic version & build number
         id: ver
-        run: echo "num=$(git rev-list --count HEAD)" >> "$GITHUB_OUTPUT"
+        run: |
+          RAW=$(grep -m1 '^version:' pubspec.yaml | awk '{print $2}' | tr -d '\r')
+          SEMVER=${RAW%%+*}
+          MAJOR=$(echo "$SEMVER" | cut -d. -f1)
+          MINOR=$(echo "$SEMVER" | cut -d. -f2)
+          BASE_PATCH=$(echo "$SEMVER" | cut -d. -f3)
+          LAST_BUMP=$(git log -n 1 --format=%H -G '^version:' -- pubspec.yaml)
+          if [ -n "$LAST_BUMP" ]; then
+            DELTA=$(git rev-list --count "${LAST_BUMP}..HEAD")
+          else
+            DELTA=$(git rev-list --count HEAD)
+          fi
+          PATCH=$((BASE_PATCH + DELTA))
+          CODE=$(git rev-list --count HEAD)
+          echo "name=${MAJOR}.${MINOR}.${PATCH}" >> "$GITHUB_OUTPUT"
+          echo "code=${CODE}" >> "$GITHUB_OUTPUT"
 
   build-android:
     name: Build Android (APK)
@@ -59,15 +75,15 @@ jobs:
       - name: Build Android APK
         run: |
           flutter build apk --release \
-            --build-name="1.0.${{ needs.version.outputs.num }}" \
-            --build-number="${{ needs.version.outputs.num }}"
-          cp build/app/outputs/flutter-apk/app-release.apk "CashFlow-v1.0.${{ needs.version.outputs.num }}.apk"
+            --build-name="${{ needs.version.outputs.name }}" \
+            --build-number="${{ needs.version.outputs.code }}"
+          cp build/app/outputs/flutter-apk/app-release.apk "CashFlow-v${{ needs.version.outputs.name }}.apk"
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: CashFlow-Android-v1.0.${{ needs.version.outputs.num }}
-          path: CashFlow-v1.0.${{ needs.version.outputs.num }}.apk
+          name: CashFlow-Android-v${{ needs.version.outputs.name }}
+          path: CashFlow-v${{ needs.version.outputs.name }}.apk
           retention-days: 30
 
   build-ios:
@@ -94,8 +110,8 @@ jobs:
       - name: Build iOS App
         run: |
           flutter build ios --release --no-codesign \
-            --build-name="1.0.${{ needs.version.outputs.num }}" \
-            --build-number="${{ needs.version.outputs.num }}" || true
+            --build-name="${{ needs.version.outputs.name }}" \
+            --build-number="${{ needs.version.outputs.code }}" || true
 
           if [ ! -d "build/ios/iphoneos/Runner.app" ]; then
             xcodebuild -workspace ios/Runner.xcworkspace \
@@ -120,13 +136,13 @@ jobs:
             APP_PATH=$(find build -name "Runner.app" -type d | head -n 1)
             cp -r "$APP_PATH" Payload/
           fi
-          zip -r -q "CashFlow-v1.0.${{ needs.version.outputs.num }}.ipa" Payload
+          zip -r -q "CashFlow-v${{ needs.version.outputs.name }}.ipa" Payload
 
       - name: Upload IPA Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: CashFlow-iOS-v1.0.${{ needs.version.outputs.num }}
-          path: CashFlow-v1.0.${{ needs.version.outputs.num }}.ipa
+          name: CashFlow-iOS-v${{ needs.version.outputs.name }}
+          path: CashFlow-v${{ needs.version.outputs.name }}.ipa
           retention-days: 30
 
   package-all:
@@ -143,19 +159,19 @@ jobs:
       - name: Download APK
         uses: actions/download-artifact@v4
         with:
-          name: CashFlow-Android-v1.0.${{ needs.version.outputs.num }}
+          name: CashFlow-Android-v${{ needs.version.outputs.name }}
           path: dist
 
       - name: Download IPA
         uses: actions/download-artifact@v4
         with:
-          name: CashFlow-iOS-v1.0.${{ needs.version.outputs.num }}
+          name: CashFlow-iOS-v${{ needs.version.outputs.name }}
           path: dist
 
       - name: Upload Combined Release Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: CashFlow-v1.0.${{ needs.version.outputs.num }}-Packages
+          name: CashFlow-v${{ needs.version.outputs.name }}-Packages
           path: dist/*
           retention-days: 30
 
@@ -163,9 +179,9 @@ jobs:
         if: github.event_name != 'pull_request'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.${{ needs.version.outputs.num }}
-          name: CashFlow v1.0.${{ needs.version.outputs.num }}
+          tag_name: v${{ needs.version.outputs.name }}
+          name: CashFlow v${{ needs.version.outputs.name }}
           generate_release_notes: true
           files: |
-            dist/CashFlow-v1.0.${{ needs.version.outputs.num }}.apk
-            dist/CashFlow-v1.0.${{ needs.version.outputs.num }}.ipa
+            dist/CashFlow-v${{ needs.version.outputs.name }}.apk
+            dist/CashFlow-v${{ needs.version.outputs.name }}.ipa
