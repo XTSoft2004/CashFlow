@@ -95,6 +95,7 @@ class CashFlowMapView extends StatefulWidget {
     this.focusUserCity = false,
     this.cityWideZoom = 12.2,
     this.onViewportChanged,
+    this.onClusterTap,
   });
 
   final List<CashFlowMapMarker> markers;
@@ -108,6 +109,7 @@ class CashFlowMapView extends StatefulWidget {
   final bool focusUserCity;
   final double cityWideZoom;
   final ValueChanged<CashFlowGeoBounds>? onViewportChanged;
+  final ValueChanged<List<CashFlowMapMarker>>? onClusterTap;
 
   @override
   State<CashFlowMapView> createState() => _CashFlowMapViewState();
@@ -154,6 +156,8 @@ class _CashFlowMapViewState extends State<CashFlowMapView> {
   bool _renderingMarkers = false;
   bool _renderAgain = false;
   bool _updateCameraNext = false;
+  final Map<String, Uint8List> _markerBytesCache = {};
+  static const int _maxMarkerCacheSize = 80;
 
   bool get _isWidgetTest =>
       WidgetsBinding.instance.runtimeType.toString().contains('Test');
@@ -239,81 +243,56 @@ class _CashFlowMapViewState extends State<CashFlowMapView> {
   }
 
   Future<Uint8List> _buildMarkerBytes(CashFlowMapMarker marker) async {
+    final cacheKey =
+        '${marker.count}_${marker.photoPath ?? ''}_${marker.icon?.codePoint ?? 0}_${marker.color?.toARGB32() ?? 0}';
+    final cached = _markerBytesCache[cacheKey];
+    if (cached != null) return cached;
+
     final fillColor = marker.color ?? const Color(0xFF1B4D3E);
-    final label = marker.snippet?.trim() ?? '';
-    final hasLabel = label.isNotEmpty;
 
-    const shadowPad = 12.0;
-    const avatarDiameter = 62.0;
-    const avatarRadius = avatarDiameter / 2;
-    const pillPad = 9.0;
-    const pillHeight = avatarDiameter + pillPad * 2;
-    const tailWidth = 22.0;
-    const tailHeight = 14.0;
+    const shadowPad = 14.0;
+    const cardSize = 86.0;
+    const cardRadius = 18.0;
+    const borderWidth = 4.0;
+    const tailWidth = 18.0;
+    const tailHeight = 11.0;
 
-    TextPainter? labelPainter;
-    if (hasLabel) {
-      labelPainter = TextPainter(
-        textDirection: TextDirection.ltr,
-        maxLines: 1,
-        text: TextSpan(
-          text: label,
-          style: TextStyle(
-            fontSize: 30,
-            fontWeight: FontWeight.w800,
-            color: marker.count > 1 ? fillColor : const Color(0xFF141A18),
-            letterSpacing: -0.4,
-          ),
-        ),
-      )..layout();
-    }
-
-    final pillWidth = hasLabel
-        ? pillPad + avatarDiameter + 10.0 + labelPainter!.width + 16.0
-        : pillHeight;
-    final canvasWidth = pillWidth + shadowPad * 2;
-    const canvasHeight = shadowPad + pillHeight + tailHeight + shadowPad;
+    const canvasWidth = cardSize + shadowPad * 2;
+    const canvasHeight = shadowPad + cardSize + tailHeight + shadowPad;
 
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder);
 
-    final pillRect = RRect.fromRectAndRadius(
-      Rect.fromLTWH(shadowPad, shadowPad, pillWidth, pillHeight),
-      const Radius.circular(pillHeight / 2),
+    final cardRect = const Rect.fromLTWH(shadowPad, shadowPad, cardSize, cardSize);
+    final cardRRect = RRect.fromRectAndRadius(
+      cardRect,
+      const Radius.circular(cardRadius),
     );
-    final tipX = canvasWidth / 2;
-    const tipY = shadowPad + pillHeight + tailHeight;
+    const tipX = canvasWidth / 2;
+    const tipY = shadowPad + cardSize + tailHeight;
 
     final pinPath = Path()
-      ..addRRect(pillRect)
-      ..moveTo(tipX - tailWidth / 2, shadowPad + pillHeight - 2)
+      ..addRRect(cardRRect)
+      ..moveTo(tipX - tailWidth / 2, shadowPad + cardSize - 2)
       ..lineTo(tipX, tipY)
-      ..lineTo(tipX + tailWidth / 2, shadowPad + pillHeight - 2)
+      ..lineTo(tipX + tailWidth / 2, shadowPad + cardSize - 2)
       ..close();
 
     // Soft ambient shadow
     canvas.drawPath(
       pinPath.shift(const Offset(0, 4)),
       Paint()
-        ..color = const Color(0x44000000)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7),
+        ..color = const Color(0x40000000)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8),
     );
 
-    // Crisp white pill + pointer
+    // Crisp white frame + pointer
     canvas.drawPath(pinPath, Paint()..color = Colors.white);
 
-    // Subtle colored border
-    canvas.drawPath(
-      pinPath,
-      Paint()
-        ..color = fillColor.withValues(alpha: 0.35)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.0,
-    );
-
-    const avatarCenter = Offset(
-      shadowPad + pillPad + avatarRadius,
-      shadowPad + pillHeight / 2,
+    final innerRect = cardRect.deflate(borderWidth);
+    final innerRRect = RRect.fromRectAndRadius(
+      innerRect,
+      const Radius.circular(cardRadius - borderWidth),
     );
 
     ui.Image? photoImage;
@@ -326,8 +305,8 @@ class _CashFlowMapViewState extends State<CashFlowMapView> {
         final raw = await File(path).readAsBytes();
         final codec = await ui.instantiateImageCodec(
           raw,
-          targetWidth: avatarDiameter.toInt() * 2,
-          targetHeight: avatarDiameter.toInt() * 2,
+          targetWidth: (innerRect.width * 2).toInt(),
+          targetHeight: (innerRect.height * 2).toInt(),
         );
         final frame = await codec.getNextFrame();
         photoImage = frame.image;
@@ -336,83 +315,85 @@ class _CashFlowMapViewState extends State<CashFlowMapView> {
       }
     }
 
+    canvas.save();
+    canvas.clipRRect(innerRRect);
+
     if (photoImage != null) {
-      final clipPath = Path()
-        ..addOval(Rect.fromCircle(center: avatarCenter, radius: avatarRadius));
-      canvas.save();
-      canvas.clipPath(clipPath);
       paintImage(
         canvas: canvas,
-        rect: Rect.fromCircle(center: avatarCenter, radius: avatarRadius),
+        rect: innerRect,
         image: photoImage,
         fit: BoxFit.cover,
       );
-      canvas.restore();
       photoImage.dispose();
-
-      canvas.drawCircle(
-        avatarCenter,
-        avatarRadius,
-        Paint()
-          ..color = fillColor
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.5,
-      );
     } else {
-      canvas.drawCircle(avatarCenter, avatarRadius, Paint()..color = fillColor);
+      final pastelBg = Color.lerp(fillColor, Colors.white, 0.82)!;
+      canvas.drawRect(innerRect, Paint()..color = pastelBg);
 
-      if (marker.count > 1) {
-        final tp = TextPainter(
-          textDirection: TextDirection.ltr,
-          text: TextSpan(
-            text: '${marker.count}',
-            style: const TextStyle(
-              fontSize: 28,
-              fontWeight: FontWeight.w800,
-              color: Colors.white,
-            ),
+      final effectiveIcon = marker.icon ?? LucideIcons.mapPin;
+      final tp = TextPainter(
+        textDirection: TextDirection.ltr,
+        text: TextSpan(
+          text: String.fromCharCode(effectiveIcon.codePoint),
+          style: TextStyle(
+            fontSize: 34,
+            fontFamily: effectiveIcon.fontFamily,
+            package: effectiveIcon.fontPackage,
+            color: fillColor,
           ),
-        )..layout();
-        tp.paint(
-          canvas,
-          Offset(
-            avatarCenter.dx - tp.width / 2,
-            avatarCenter.dy - tp.height / 2,
-          ),
-        );
-      } else {
-        final effectiveIcon = marker.icon ?? LucideIcons.mapPin;
-        final tp = TextPainter(
-          textDirection: TextDirection.ltr,
-          text: TextSpan(
-            text: String.fromCharCode(effectiveIcon.codePoint),
-            style: TextStyle(
-              fontSize: 32,
-              fontFamily: effectiveIcon.fontFamily,
-              package: effectiveIcon.fontPackage,
-              color: Colors.white,
-            ),
-          ),
-        )..layout();
-        tp.paint(
-          canvas,
-          Offset(
-            avatarCenter.dx - tp.width / 2,
-            avatarCenter.dy - tp.height / 2,
-          ),
-        );
-      }
-    }
-
-    if (labelPainter != null) {
-      labelPainter.paint(
+        ),
+      )..layout();
+      tp.paint(
         canvas,
         Offset(
-          shadowPad + pillPad + avatarDiameter + 10.0,
-          shadowPad + (pillHeight - labelPainter.height) / 2,
+          innerRect.center.dx - tp.width / 2,
+          innerRect.center.dy - tp.height / 2,
         ),
       );
     }
+
+    if (marker.count > 1) {
+      final countText = '${marker.count}';
+      final tp = TextPainter(
+        textDirection: TextDirection.ltr,
+        text: TextSpan(
+          text: countText,
+          style: const TextStyle(
+            fontSize: 22,
+            fontWeight: FontWeight.w800,
+            color: Colors.white,
+            height: 1.0,
+          ),
+        ),
+      )..layout();
+
+      const badgePadH = 8.0;
+      const badgePadV = 4.0;
+      final badgeW = tp.width + badgePadH * 2;
+      final badgeH = tp.height + badgePadV * 2;
+      final badgeRect = RRect.fromRectAndRadius(
+        Rect.fromLTWH(
+          innerRect.left + 6,
+          innerRect.bottom - badgeH - 6,
+          badgeW,
+          badgeH,
+        ),
+        const Radius.circular(8),
+      );
+      canvas.drawRRect(
+        badgeRect,
+        Paint()..color = const Color(0xA6000000),
+      );
+      tp.paint(
+        canvas,
+        Offset(
+          badgeRect.left + badgePadH,
+          badgeRect.top + badgePadV,
+        ),
+      );
+    }
+
+    canvas.restore();
 
     final picture = recorder.endRecording();
     final image = await picture.toImage(
@@ -421,7 +402,13 @@ class _CashFlowMapViewState extends State<CashFlowMapView> {
     );
     final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
     image.dispose();
-    return byteData!.buffer.asUint8List();
+    final bytes = byteData!.buffer.asUint8List();
+
+    if (_markerBytesCache.length >= _maxMarkerCacheSize) {
+      _markerBytesCache.remove(_markerBytesCache.keys.first);
+    }
+    _markerBytesCache[cacheKey] = bytes;
+    return bytes;
   }
 
   double _effectiveClusterRadiusKm(double zoom) {
@@ -458,6 +445,26 @@ class _CashFlowMapViewState extends State<CashFlowMapView> {
         final compact = CurrencyFormatter.formatCompactVnd(net.abs());
         final clusterColor = net >= 0 ? AppColors.income : AppColors.expense;
 
+        String? firstPhotoPath;
+        IconData? firstIcon;
+        for (final m in group) {
+          if (firstPhotoPath == null &&
+              m.photoPath != null &&
+              !m.photoPath!.startsWith('receipt_') &&
+              (kIsWeb || File(m.photoPath!).existsSync())) {
+            firstPhotoPath = m.photoPath;
+          }
+          firstIcon ??= m.icon;
+        }
+
+        final minLat = group.map((m) => m.latitude).reduce(math.min);
+        final maxLat = group.map((m) => m.latitude).reduce(math.max);
+        final minLng = group.map((m) => m.longitude).reduce(math.min);
+        final maxLng = group.map((m) => m.longitude).reduce(math.max);
+        final isCoLocated =
+            (maxLat - minLat).abs() < 0.0002 &&
+            (maxLng - minLng).abs() < 0.0002;
+
         clustered.add(
           CashFlowMapMarker(
             id: 'cluster-${group.map((m) => m.id).join("_")}',
@@ -467,10 +474,21 @@ class _CashFlowMapViewState extends State<CashFlowMapView> {
             count: group.length,
             signedAmount: showsMoney ? net : null,
             snippet: showsMoney ? '$sign$compact' : null,
+            photoPath: firstPhotoPath,
+            icon: firstIcon,
             color: clusterColor,
             onTap: () {
+              if (widget.onClusterTap != null &&
+                  (isCoLocated || _currentZoom >= widget.clusterExpandZoom - 0.5)) {
+                widget.onClusterTap!(group);
+                return;
+              }
               final controller = _controller;
               if (controller != null && !_isDisposed) {
+                if (isCoLocated) {
+                  widget.onClusterTap?.call(group);
+                  return;
+                }
                 final targetZoom = math.min(
                   18.0,
                   math.max(_currentZoom + 2.0, widget.clusterExpandZoom + 0.3),
@@ -533,7 +551,7 @@ class _CashFlowMapViewState extends State<CashFlowMapView> {
       for (var i = 0; i < displayMarkers.length; i++) {
         final m = displayMarkers[i];
         final imageName =
-            'cashflow-pin-v3-${m.id}-${m.count}-${m.snippet ?? ''}-${m.photoPath ?? m.icon?.codePoint ?? 0}-${m.color?.toARGB32() ?? 0}';
+            'cashflow-pin-v4-${m.id}-${m.count}-${m.photoPath ?? m.icon?.codePoint ?? 0}-${m.color?.toARGB32() ?? 0}';
         final bytes = await _buildMarkerBytes(m);
         if (_isDisposed || !mounted) return;
 

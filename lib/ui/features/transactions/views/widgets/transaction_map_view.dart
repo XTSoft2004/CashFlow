@@ -42,6 +42,13 @@ class TransactionMapView extends StatelessWidget {
             longitude: cluster.longitude,
             title: cluster.displayLabel,
             count: cluster.count,
+            photoPath: cluster.entries
+                .map((e) => e.receiptPath)
+                .whereType<String>()
+                .firstWhere(
+                  (p) => p.isNotEmpty && !p.startsWith('receipt_'),
+                  orElse: () => '',
+                ),
             snippet:
                 '${cluster.count} giao dịch · ${CurrencyFormatter.formatVnd(cluster.totalExpense)}',
             onTap: () => _showClusterSheet(context, cluster),
