@@ -521,13 +521,33 @@ class _MainShellScreenState extends State<MainShellScreen>
     return Scaffold(
       body: LayoutBuilder(
         builder: (context, constraints) {
-          final stack = IndexedStack(
-            index: _selectedIndex,
-            sizing: StackFit.expand,
+          final stack = Stack(
+            fit: StackFit.expand,
             children: [
               for (var i = 0; i < _pages.length; i++)
                 if (_visitedTabs.contains(i))
-                  TickerMode(enabled: i == _selectedIndex, child: _pages[i])
+                  IgnorePointer(
+                    ignoring: i != _selectedIndex,
+                    child: ExcludeSemantics(
+                      excluding: i != _selectedIndex,
+                      child: TickerMode(
+                        enabled: i == _selectedIndex,
+                        child: AnimatedOpacity(
+                          opacity: i == _selectedIndex ? 1.0 : 0.0,
+                          duration: const Duration(milliseconds: 200),
+                          curve: Curves.easeOutCubic,
+                          child: AnimatedSlide(
+                            offset: i == _selectedIndex
+                                ? Offset.zero
+                                : const Offset(0, 0.015),
+                            duration: const Duration(milliseconds: 200),
+                            curve: Curves.easeOutCubic,
+                            child: _pages[i],
+                          ),
+                        ),
+                      ),
+                    ),
+                  )
                 else
                   const SizedBox.shrink(),
             ],
