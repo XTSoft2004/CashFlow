@@ -263,6 +263,7 @@ class SqliteCashEntryRepository
       'longitude': dto.longitude,
       'location_name': dto.locationName,
       'wallet_name': dto.walletName,
+      'to_wallet_name': dto.toWalletName,
       'tags': jsonEncode(dto.tags),
       'source': dto.source,
       'is_pending': dto.isPending ? 1 : 0,
@@ -287,6 +288,7 @@ class SqliteCashEntryRepository
       longitude: (row['longitude'] as num?)?.toDouble(),
       locationName: row['location_name'] as String?,
       walletName: (row['wallet_name'] as String?) ?? 'Tiền mặt',
+      toWalletName: row['to_wallet_name'] as String?,
       tags: tagsRaw != null
           ? (jsonDecode(tagsRaw) as List<dynamic>).cast<String>()
           : const [],

@@ -32,7 +32,15 @@ class SettingsState {
     };
     for (final e in entries) {
       if (e.isPending) continue;
-      map[e.walletName] = (map[e.walletName] ?? 0) + e.signedAmount;
+      if (e.type == CashEntryType.transfer) {
+        map[e.walletName] = (map[e.walletName] ?? 0) - e.amount;
+        final dest = e.toWalletName;
+        if (dest != null && dest.isNotEmpty) {
+          map[dest] = (map[dest] ?? 0) + e.amount;
+        }
+      } else {
+        map[e.walletName] = (map[e.walletName] ?? 0) + e.signedAmount;
+      }
     }
     return map;
   }

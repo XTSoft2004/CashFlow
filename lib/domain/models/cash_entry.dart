@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 
-enum CashEntryType { income, expense }
+enum CashEntryType { income, expense, transfer }
 
 enum CashEntrySource { manual, bankNotification, gmail, vietQr }
 
@@ -20,6 +20,7 @@ class CashEntry {
     this.longitude,
     this.locationName,
     this.walletName = 'Tiền mặt',
+    this.toWalletName,
     this.tags = const [],
     this.source = CashEntrySource.manual,
     this.isPending = false,
@@ -37,11 +38,16 @@ class CashEntry {
   final double? longitude;
   final String? locationName;
   final String walletName;
+  final String? toWalletName;
   final List<String> tags;
   final CashEntrySource source;
   final bool isPending;
 
-  int get signedAmount => type == CashEntryType.income ? amount : -amount;
+  int get signedAmount => switch (type) {
+    CashEntryType.income => amount,
+    CashEntryType.expense => -amount,
+    CashEntryType.transfer => 0,
+  };
   bool get hasLocation => latitude != null && longitude != null;
   bool get hasPhotos => photoPaths.isNotEmpty;
 
@@ -58,6 +64,7 @@ class CashEntry {
     double? longitude,
     String? locationName,
     String? walletName,
+    String? toWalletName,
     List<String>? tags,
     CashEntrySource? source,
     bool? isPending,
@@ -75,6 +82,7 @@ class CashEntry {
       longitude: longitude ?? this.longitude,
       locationName: locationName ?? this.locationName,
       walletName: walletName ?? this.walletName,
+      toWalletName: toWalletName ?? this.toWalletName,
       tags: tags ?? this.tags,
       source: source ?? this.source,
       isPending: isPending ?? this.isPending,
@@ -97,6 +105,7 @@ class CashEntry {
             other.longitude == longitude &&
             other.locationName == locationName &&
             other.walletName == walletName &&
+            other.toWalletName == toWalletName &&
             listEquals(other.tags, tags) &&
             other.source == source &&
             other.isPending == isPending;
@@ -116,6 +125,7 @@ class CashEntry {
     longitude,
     locationName,
     walletName,
+    toWalletName,
     Object.hashAll(tags),
     source,
     isPending,

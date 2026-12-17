@@ -8,7 +8,7 @@ import 'package:cash_flow/domain/models/cash_entry.dart';
 /// RFC 4180 CSV encoder/decoder for [CashEntry] with embedded Base64 photos.
 abstract final class CashEntryCsv {
   static const _header =
-      'id,title,amount,signed_amount,type,category,wallet,tags,'
+      'id,title,amount,signed_amount,type,category,wallet,to_wallet,tags,'
       'occurred_at,location_name,latitude,longitude,maps_url,'
       'photo_count,photo_paths,photos_base64,source,is_pending,note';
 
@@ -28,6 +28,7 @@ abstract final class CashEntryCsv {
         e.type.name,
         e.category,
         e.walletName,
+        e.toWalletName ?? '',
         e.tags.join(';'),
         e.occurredAt.toIso8601String(),
         e.locationName ?? '',
@@ -128,6 +129,7 @@ abstract final class CashEntryCsv {
       }
 
       final note = cell(row, 'note');
+      final toWallet = cell(row, 'to_wallet').trim();
       result.add(
         CashEntry(
           id: id,
@@ -142,6 +144,7 @@ abstract final class CashEntryCsv {
           longitude: lng,
           locationName: locName.isEmpty ? null : locName,
           walletName: cell(row, 'wallet').trim().ifEmpty('Tiền mặt'),
+          toWalletName: toWallet.isEmpty ? null : toWallet,
           tags: tags,
           source: source,
           isPending: cell(row, 'is_pending').trim().toLowerCase() == 'true',

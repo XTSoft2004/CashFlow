@@ -392,9 +392,11 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
     final softBg = isLight
         ? AppColors.lightSoftSurface
         : AppColors.darkSoftSurface;
-    final activeTypeColor = _type == CashEntryType.income
-        ? AppColors.incomeFor(context)
-        : AppColors.expenseFor(context);
+    final activeTypeColor = switch (_type) {
+      CashEntryType.income => AppColors.incomeFor(context),
+      CashEntryType.expense => AppColors.expenseFor(context),
+      CashEntryType.transfer => scheme.primary,
+    };
     final parsedAmount =
         CurrencyFormatter.evaluateExpression(_amountController.text) ?? 0;
     final hasExprOp = RegExp(r'[+\-×÷]').hasMatch(_amountController.text);
@@ -477,6 +479,11 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
                               value: CashEntryType.income,
                               label: Text('Thu nhập'),
                               icon: Icon(Icons.south_west_rounded, size: 15),
+                            ),
+                            ButtonSegment(
+                              value: CashEntryType.transfer,
+                              label: Text('Chuyển ví'),
+                              icon: Icon(Icons.swap_horiz_rounded, size: 15),
                             ),
                           ],
                           selected: {_type},

@@ -53,11 +53,14 @@ class CashEntryListItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isIncome = entry.type == CashEntryType.income;
-    final amountColor = isIncome
+    final isTransfer = entry.type == CashEntryType.transfer;
+    final scheme = Theme.of(context).colorScheme;
+    final amountColor = isTransfer
+        ? scheme.primary
+        : isIncome
         ? AppColors.incomeFor(context)
         : AppColors.expenseFor(context);
-    final prefix = isIncome ? '+' : '-';
-    final scheme = Theme.of(context).colorScheme;
+    final prefix = isTransfer ? '⇄ ' : (isIncome ? '+' : '-');
     final textTheme = Theme.of(context).textTheme;
     final borderColor = AppColors.borderFor(context);
     final localPhotos = kIsWeb
@@ -168,7 +171,9 @@ class CashEntryListItem extends StatelessWidget {
                         const SizedBox(height: 2),
                       ],
                       Text(
-                        '${AppColors.categoryLabel(entry.category)} · ${entry.walletName}',
+                        isTransfer && entry.toWalletName != null
+                            ? 'Chuyển ví · ${entry.walletName} → ${entry.toWalletName}'
+                            : '${AppColors.categoryLabel(entry.category)} · ${entry.walletName}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: textTheme.labelSmall?.copyWith(

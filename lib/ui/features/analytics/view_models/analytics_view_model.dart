@@ -62,7 +62,7 @@ class AnalyticsState {
       filtered.add(entry);
       if (entry.type == CashEntryType.income) {
         income += entry.amount;
-      } else {
+      } else if (entry.type == CashEntryType.expense) {
         expense += entry.amount;
         amounts.update(
           entry.category,
