@@ -10,7 +10,7 @@ class AppDatabase {
   static final AppDatabase instance = AppDatabase();
 
   static const _dbName = 'cashflow.db';
-  static const _dbVersion = 3;
+  static const _dbVersion = 4;
 
   final DatabaseFactory? _factory;
   final String? _customPath;
@@ -61,6 +61,11 @@ class AppDatabase {
       );
     }
     if (oldVersion < 3) await _createAutoImportSchema(db);
+    if (oldVersion < 4) {
+      await db.execute(
+        'ALTER TABLE cash_entries ADD COLUMN to_wallet_name TEXT',
+      );
+    }
   }
 
   Future<void> _createAutoImportSchema(Database db) async {
@@ -91,6 +96,7 @@ class AppDatabase {
         longitude REAL,
         location_name TEXT,
         wallet_name TEXT NOT NULL,
+        to_wallet_name TEXT,
         tags TEXT NOT NULL,
         source TEXT NOT NULL,
         is_pending INTEGER NOT NULL DEFAULT 0
