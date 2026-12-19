@@ -43,8 +43,7 @@ class TransactionMapView extends StatelessWidget {
             title: cluster.displayLabel,
             count: cluster.count,
             photoPath: cluster.entries
-                .map((e) => e.receiptPath)
-                .whereType<String>()
+                .expand((e) => e.photoPaths)
                 .firstWhere(
                   (p) => p.isNotEmpty && !p.startsWith('receipt_'),
                   orElse: () => '',
