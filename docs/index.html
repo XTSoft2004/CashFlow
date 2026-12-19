@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>CashFlow — Personal Cash-Flow Management</title>
+  <meta name="description" content="CashFlow is an offline-first personal finance and cash-flow management app for Android and iOS." />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <a class="brand" href="./">CashFlow</a>
+      <nav>
+        <a href="./">Home</a>
+        <a href="privacy.html">Privacy Policy</a>
+        <a href="terms.html">Terms of Service</a>
+      </nav>
+    </header>
+
+    <main>
+      <section class="card">
+        <h1>CashFlow</h1>
+        <p class="lead">
+          An offline-first personal cash-flow and expense tracking application for Android and iOS.
+          CashFlow helps you record income and expenses, manage wallets and budgets, scan VietQR codes,
+          and optionally import bank transaction alerts directly on your device.
+        </p>
+        <p class="note">
+          All financial records are stored locally on your device. CashFlow does not sell your data
+          or upload your Gmail messages to any developer server.
+        </p>
+      </section>
+
+      <section class="card">
+        <h2>Key Features</h2>
+        <ul>
+          <li><strong>Expense &amp; income tracking:</strong> Multi-wallet balances, categories, recurring entries, budgets, calendar view, and analytics.</li>
+          <li><strong>VietQR &amp; receipts:</strong> Scan VietQR codes and attach receipt photos locally.</li>
+          <li><strong>Optional Gmail sync (read-only):</strong> With your explicit consent, CashFlow uses the <code>gmail.readonly</code> scope to detect supported bank and e-wallet transaction notification emails and convert them into local entries on your device.</li>
+          <li><strong>Optional Android notifications &amp; IMAP:</strong> You can also import transaction alerts via Android Notification Listener or IMAP with an App Password.</li>
+          <li><strong>Security &amp; backup:</strong> Biometric app lock and local CSV export/import (RFC 4180).</li>
+        </ul>
+      </section>
+
+      <section class="card">
+        <h2>Google Data Transparency</h2>
+        <p>
+          CashFlow requests Google OAuth 2.0 access only when you tap to connect a Gmail wallet sync.
+          We request the single scope <code>https://www.googleapis.com/auth/gmail.readonly</code> to search
+          and parse emails from supported bank and e-wallet sender domains strictly on your device.
+        </p>
+        <p>
+          Read our <a href="privacy.html">Privacy Policy</a> and <a href="terms.html">Terms of Service</a>
+          for full details on how data is handled, stored, and deleted.
+        </p>
+      </section>
+
+      <section class="card">
+        <h2>Support &amp; Contact</h2>
+        <p>
+          Developer: XTSoft (<code>com.xtsoft.cashflow</code>)<br />
+          Email: <a href="mailto:xuantruong2004.dev@gmail.com">xuantruong2004.dev@gmail.com</a>
+        </p>
+      </section>
+    </main>
+
+    <footer>
+      © 2026 CashFlow · <a href="privacy.html">Privacy Policy</a> · <a href="terms.html">Terms of Service</a>
+    </footer>
+  </div>
+</body>
+</html>

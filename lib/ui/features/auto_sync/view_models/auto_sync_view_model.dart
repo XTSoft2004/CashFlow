@@ -54,6 +54,7 @@ class AutoSyncState {
     this.googleOAuthEmail = '',
     this.walletEmailConfigs = const {},
     this.walletMethodErrors = const {},
+    this.walletDateRanges = const {},
   });
 
   final bool notificationListenerEnabled;
@@ -77,6 +78,10 @@ class AutoSyncState {
   final String googleOAuthEmail;
   final Map<String, ImapSyncConfig> walletEmailConfigs;
   final Map<String, String> walletMethodErrors;
+  final Map<String, SyncDateRange> walletDateRanges;
+
+  SyncDateRange? dateRangeForWallet(String walletName) =>
+      walletDateRanges[walletName];
 
   static String methodStorageKey(String walletName, String method) =>
       '$walletName::$method';
@@ -133,6 +138,7 @@ class AutoSyncState {
     String? googleOAuthEmail,
     Map<String, ImapSyncConfig>? walletEmailConfigs,
     Map<String, String>? walletMethodErrors,
+    Map<String, SyncDateRange>? walletDateRanges,
   }) {
     return AutoSyncState(
       notificationListenerEnabled:
@@ -170,6 +176,7 @@ class AutoSyncState {
       googleOAuthEmail: googleOAuthEmail ?? this.googleOAuthEmail,
       walletEmailConfigs: walletEmailConfigs ?? this.walletEmailConfigs,
       walletMethodErrors: walletMethodErrors ?? this.walletMethodErrors,
+      walletDateRanges: walletDateRanges ?? this.walletDateRanges,
     );
   }
 }
@@ -211,6 +218,21 @@ class AutoSyncViewModel extends ChangeNotifier {
 
   AutoSyncState _state = const AutoSyncState();
   AutoSyncState get state => _state;
+
+  void setWalletSyncDateRange({
+    required String walletName,
+    SyncDateRange? dateRange,
+  }) {
+    final key = walletName.trim();
+    if (key.isEmpty) return;
+    final nextRanges = Map<String, SyncDateRange>.from(_state.walletDateRanges);
+    if (dateRange == null) {
+      nextRanges.remove(key);
+    } else {
+      nextRanges[key] = dateRange.normalized();
+    }
+    _emit(_state.copyWith(walletDateRanges: nextRanges));
+  }
 
   Future<void> refreshWidgetSnapshot() async {
     final entriesRes = await _repository.fetchEntries();
@@ -399,11 +421,22 @@ class AutoSyncViewModel extends ChangeNotifier {
     );
   }
 
+  void setWalletDateRange(String walletName, SyncDateRange? range) {
+    final next = {..._state.walletDateRanges};
+    if (range == null) {
+      next.remove(walletName);
+    } else {
+      next[walletName] = range.normalized();
+    }
+    _emit(_state.copyWith(walletDateRanges: next));
+  }
+
   Future<void> connectAndSyncGmail({
     required String walletName,
     required String email,
     required String appPassword,
     String imapHost = 'imap.gmail.com',
+    SyncDateRange? dateRange,
   }) async {
     final cleanEmail = email.trim();
     final cleanPass = appPassword.replaceAll(' ', '').trim();
@@ -423,7 +456,10 @@ class AutoSyncViewModel extends ChangeNotifier {
     final resetSync =
         existing.email.toLowerCase() != cleanEmail.toLowerCase() ||
         existing.imapHost.toLowerCase() != imapHost.trim().toLowerCase();
-    final isFirstConnect = existing.lastSyncAt == null || resetSync;
+    final effectiveRange =
+        (dateRange ?? _state.dateRangeForWallet(walletName))?.normalized();
+    final isFirstConnect =
+        effectiveRange == null && (existing.lastSyncAt == null || resetSync);
     final updated = existing.copyWith(
       walletName: walletName,
       method: 'imap',
@@ -502,7 +538,11 @@ class AutoSyncViewModel extends ChangeNotifier {
         clearGmailStatus: true,
       ),
     );
-    await syncGmailNow(walletName: walletName, method: 'imap');
+    await syncGmailNow(
+      walletName: walletName,
+      method: 'imap',
+      dateRange: effectiveRange,
+    );
   }
 
   static String _buildIncrementalOAuthQuery(ImapSyncConfig? config) {
@@ -523,9 +563,17 @@ class AutoSyncViewModel extends ChangeNotifier {
   Future<void> syncGmailNow({
     String? walletName,
     String? method,
+    SyncDateRange? dateRange,
     bool interactive = true,
   }) async {
     if (_state.isSyncingGmail) return;
+    final explicitRange = dateRange?.normalized();
+    final effectiveRange =
+        (explicitRange ??
+                (interactive && walletName != null
+                    ? _state.dateRangeForWallet(walletName)
+                    : null))
+            ?.normalized();
     final targets = walletName != null
         ? (method != null
               ? [
@@ -562,8 +610,19 @@ class AutoSyncViewModel extends ChangeNotifier {
       var totalChecked = 0;
       String? lastError;
       final nextErrors = {..._state.walletMethodErrors};
+      final rangeSuffix =
+          effectiveRange != null ? ' (${effectiveRange.formatShort()})' : '';
 
       for (final config in targets) {
+        final configRange =
+            (explicitRange ??
+                    (interactive
+                        ? _state.dateRangeForWallet(config.walletName)
+                        : null))
+                ?.normalized();
+        final configRangeSuffix = configRange != null
+            ? ' (${configRange.formatShort()})'
+            : '';
         final errKey = AutoSyncState.methodStorageKey(
           config.walletName,
           config.method,
@@ -572,7 +631,7 @@ class AutoSyncViewModel extends ChangeNotifier {
           _state.copyWith(
             isSyncingGmail: true,
             gmailStatusMessage:
-                'Đang quét thư ${config.method.toUpperCase()} cho ví ${config.walletName} (${config.email})...',
+                'Đang quét thư ${config.method.toUpperCase()} cho ví ${config.walletName}$configRangeSuffix (${config.email})...',
           ),
         );
 
@@ -583,8 +642,9 @@ class AutoSyncViewModel extends ChangeNotifier {
           final res = await _googleGmailApiService.signInAndFetch(
             maxMessages: 50,
             query: _buildIncrementalOAuthQuery(config),
-            skipUids: config.syncedUids,
-            historyId: config.historyId,
+            dateRange: configRange,
+            skipUids: configRange != null ? const {} : config.syncedUids,
+            historyId: configRange != null ? null : config.historyId,
             expectedEmail: config.email,
             interactive: interactive,
           );
@@ -595,10 +655,12 @@ class AutoSyncViewModel extends ChangeNotifier {
               totalAdded += await _processEmailsForWallet(
                 config: config.copyWith(
                   email: data.email,
-                  historyId: data.historyId,
+                  historyId:
+                      configRange == null ? data.historyId : config.historyId,
                 ),
                 emails: data.emails,
                 idPrefix: 'oauth',
+                dateRange: configRange,
               );
             },
             err: (err) async {
@@ -612,8 +674,9 @@ class AutoSyncViewModel extends ChangeNotifier {
             email: config.email,
             appPassword: config.appPassword,
             host: config.imapHost,
-            syncedUids: config.syncedUids,
+            syncedUids: configRange != null ? const {} : config.syncedUids,
             daysBack: _imapDaysBack(config),
+            dateRange: configRange,
           );
           await res.when(
             ok: (emails) async {
@@ -623,6 +686,7 @@ class AutoSyncViewModel extends ChangeNotifier {
                 config: config,
                 emails: emails,
                 idPrefix: 'gmail',
+                dateRange: configRange,
               );
             },
             err: (err) async {
@@ -646,8 +710,8 @@ class AutoSyncViewModel extends ChangeNotifier {
           gmailStatusMessage:
               lastError ??
               (totalAdded > 0
-                  ? 'Đã đồng bộ $totalAdded giao dịch mới từ $totalChecked thư.'
-                  : 'Đã kiểm tra $totalChecked thư · không có giao dịch mới.'),
+                  ? 'Đã đồng bộ $totalAdded giao dịch mới từ $totalChecked thư$rangeSuffix.'
+                  : 'Đã kiểm tra $totalChecked thư$rangeSuffix · không có giao dịch mới.'),
         ),
       );
     } on Exception {
@@ -666,7 +730,9 @@ class AutoSyncViewModel extends ChangeNotifier {
     required ImapSyncConfig config,
     required List<RawBankEmail> emails,
     required String idPrefix,
+    SyncDateRange? dateRange,
   }) async {
+    final normalizedRange = dateRange?.normalized();
     final seen = Set<String>.from(config.syncedUids);
     var addedCount = 0;
     final walletBank = SupportedBankApp.resolveForWallet(config.walletName);
@@ -681,11 +747,14 @@ class AutoSyncViewModel extends ChangeNotifier {
                     .length ??
                 0) >
             1;
-    final ordered = emails.toList()
+    final ordered = (normalizedRange == null
+            ? emails
+            : emails.where((mail) => normalizedRange.contains(mail.receivedAt)))
+        .toList()
       ..sort((a, b) => a.receivedAt.compareTo(b.receivedAt));
 
     for (final mail in ordered) {
-      if (seen.contains(mail.uid)) continue;
+      if (normalizedRange == null && seen.contains(mail.uid)) continue;
       final parsed = BankEmailParser.parse(mail);
       if (parsed == null ||
           parsed.currencyCode != 'VND' ||
@@ -719,7 +788,12 @@ class AutoSyncViewModel extends ChangeNotifier {
     }
 
     await _emailSyncService.saveWalletConfig(
-      config.copyWith(lastSyncAt: DateTime.now(), syncedUids: seen),
+      config.copyWith(
+        lastSyncAt: normalizedRange != null
+            ? (config.lastSyncAt ?? DateTime.now())
+            : DateTime.now(),
+        syncedUids: seen,
+      ),
       storageKey: AutoSyncState.methodStorageKey(
         config.walletName,
         config.method,
@@ -763,26 +837,39 @@ class AutoSyncViewModel extends ChangeNotifier {
     );
   }
 
-  Future<void> syncViaGoogleOAuth({required String walletName}) async {
+  Future<void> syncViaGoogleOAuth({
+    required String walletName,
+    SyncDateRange? dateRange,
+  }) async {
     if (_state.isSyncingGmail) return;
+    final effectiveRange =
+        (dateRange ?? _state.dateRangeForWallet(walletName))?.normalized();
+    final rangeSuffix =
+        effectiveRange != null ? ' (${effectiveRange.formatShort()})' : '';
     final storageKey = AutoSyncState.methodStorageKey(walletName, 'oauth');
     _emit(
       _state.copyWith(
         isSyncingGmail: true,
-        gmailStatusMessage: 'Đang đăng nhập Google cho ví $walletName...',
+        gmailStatusMessage:
+            'Đang đăng nhập Google cho ví $walletName$rangeSuffix...',
       ),
     );
 
     try {
       final existing = _state.configForWallet(walletName, method: 'oauth');
-      final isFirstConnect = existing == null || existing.lastSyncAt == null;
+      final isFirstConnect =
+          effectiveRange == null &&
+          (existing == null || existing.lastSyncAt == null);
       final res = await _googleGmailApiService.signInAndFetch(
         maxMessages: isFirstConnect ? 20 : 50,
         query: isFirstConnect
             ? 'newer_than:2d'
             : _buildIncrementalOAuthQuery(existing),
-        skipUids: existing?.syncedUids ?? const {},
-        historyId: existing?.historyId,
+        dateRange: effectiveRange,
+        skipUids: effectiveRange != null
+            ? const {}
+            : (existing?.syncedUids ?? const {}),
+        historyId: effectiveRange != null ? null : existing?.historyId,
         expectedEmail: existing?.email,
       );
       await res.when(
@@ -795,7 +882,9 @@ class AutoSyncViewModel extends ChangeNotifier {
             method: 'oauth',
             email: data.email,
             enabled: true,
-            historyId: data.historyId,
+            historyId: effectiveRange == null
+                ? data.historyId
+                : (existing?.historyId ?? data.historyId),
           );
           if (isFirstConnect) {
             final baseline = config.copyWith(
@@ -830,6 +919,7 @@ class AutoSyncViewModel extends ChangeNotifier {
             config: config,
             emails: data.emails,
             idPrefix: 'oauth',
+            dateRange: effectiveRange,
           );
           final refreshed = await _emailSyncService.loadAllWalletConfigs();
           await refreshWidgetSnapshot();
@@ -843,8 +933,8 @@ class AutoSyncViewModel extends ChangeNotifier {
               googleOAuthEmail: data.email,
               lastGmailSyncAt: DateTime.now(),
               gmailStatusMessage: addedCount > 0
-                  ? 'Ví $walletName (${data.email}): đã đồng bộ $addedCount giao dịch mới.'
-                  : 'Ví $walletName (${data.email}): đã quét ${data.emails.length} thư · không có giao dịch mới.',
+                  ? 'Ví $walletName (${data.email})$rangeSuffix: đã đồng bộ $addedCount giao dịch mới.'
+                  : 'Ví $walletName (${data.email})$rangeSuffix: đã quét ${data.emails.length} thư · không có giao dịch mới.',
             ),
           );
         },
@@ -881,8 +971,14 @@ class AutoSyncViewModel extends ChangeNotifier {
   Future<void> previewWalletEmails({
     required String walletName,
     String? method,
+    SyncDateRange? dateRange,
   }) async {
     if (_state.isSyncingGmail) return;
+    final effectiveRange =
+        (dateRange ?? _state.dateRangeForWallet(walletName))?.normalized();
+    final rangeLabel = effectiveRange != null
+        ? 'từ ${effectiveRange.formatShort()}'
+        : 'trong 30 ngày qua';
     final config = _state.configForWallet(walletName, method: method);
     if (config == null || !config.isConfigured) {
       _emit(
@@ -900,7 +996,8 @@ class AutoSyncViewModel extends ChangeNotifier {
     _emit(
       _state.copyWith(
         isSyncingGmail: true,
-        gmailStatusMessage: 'Đang kiểm tra thư $walletName (chế độ chỉ xem)...',
+        gmailStatusMessage:
+            'Đang kiểm tra thư $walletName $rangeLabel (chế độ chỉ xem)...',
       ),
     );
 
@@ -911,6 +1008,7 @@ class AutoSyncViewModel extends ChangeNotifier {
       final oauthRes = await _googleGmailApiService.signInAndFetch(
         maxMessages: 25,
         query: '$queryKeyword newer_than:30d',
+        dateRange: effectiveRange,
         expectedEmail: config.email,
       );
       res = oauthRes.when(
@@ -923,14 +1021,20 @@ class AutoSyncViewModel extends ChangeNotifier {
         appPassword: config.appPassword,
         host: config.imapHost,
         daysBack: 30,
+        dateRange: effectiveRange,
         maxMessages: 100,
       );
     }
 
     res.when(
       ok: (emails) {
+        final filtered = effectiveRange == null
+            ? emails
+            : emails
+                  .where((m) => effectiveRange.contains(m.receivedAt))
+                  .toList(growable: false);
         final matched = <String>[];
-        for (final mail in emails) {
+        for (final mail in filtered) {
           final detected = BankEmailParser.bankForSender(mail.from);
           if (detected == null ||
               (walletBank != null &&
@@ -952,8 +1056,8 @@ class AutoSyncViewModel extends ChangeNotifier {
         }
 
         final summary = matched.isEmpty
-            ? 'Không tìm thấy thư nào của $walletName trong 30 ngày qua (đã quét ${emails.length} thư).'
-            : 'Tìm thấy ${matched.length} thư của $walletName (chưa lưu):\n${matched.take(3).join('\n')}';
+            ? 'Không tìm thấy thư nào của $walletName $rangeLabel (đã quét ${filtered.length} thư).'
+            : 'Tìm thấy ${matched.length} thư của $walletName $rangeLabel (chưa lưu):\n${matched.take(3).join('\n')}';
 
         _emit(
           _state.copyWith(

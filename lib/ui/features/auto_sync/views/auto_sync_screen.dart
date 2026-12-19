@@ -20,6 +20,7 @@ import 'package:cash_flow/ui/components/organisms/cashflow_header.dart';
 import 'package:cash_flow/ui/components/organisms/section_header.dart';
 import 'package:cash_flow/ui/features/auto_sync/view_models/auto_sync_view_model.dart';
 import 'package:cash_flow/ui/features/auto_sync/views/vietqr_scanner_screen.dart';
+import 'package:cash_flow/ui/features/auto_sync/views/widgets/wallet_sync_date_range_picker.dart';
 
 class AutoSyncScreen extends StatefulWidget {
   const AutoSyncScreen({super.key, required this.viewModel});
@@ -938,6 +939,18 @@ class _GmailSyncCardState extends State<_GmailSyncCard> {
               ),
             ),
           ],
+          if (_method != _GmailMethod.notification) ...[
+            const AppGap.sm(),
+            WalletSyncDateRangePicker(
+              walletName: _selectedWallet,
+              selectedRange: state.dateRangeForWallet(_selectedWallet),
+              isBusy: state.isSyncingGmail,
+              onChanged: (range) => widget.viewModel.setWalletSyncDateRange(
+                walletName: _selectedWallet,
+                dateRange: range,
+              ),
+            ),
+          ],
           const AppGap.sm(),
           switch (_method) {
             _GmailMethod.imap => _buildImapSection(
@@ -977,6 +990,7 @@ class _GmailSyncCardState extends State<_GmailSyncCard> {
         walletCfg != null &&
         walletCfg.method == 'imap' &&
         walletCfg.isConfigured;
+    final selectedRange = state.dateRangeForWallet(_selectedWallet);
     if (isConnected) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -995,6 +1009,7 @@ class _GmailSyncCardState extends State<_GmailSyncCard> {
                       ? null
                       : () => widget.viewModel.syncGmailNow(
                           walletName: _selectedWallet,
+                          dateRange: selectedRange,
                         ),
                   icon: state.isSyncingGmail
                       ? const SizedBox(
@@ -1006,7 +1021,9 @@ class _GmailSyncCardState extends State<_GmailSyncCard> {
                   label: Text(
                     state.isSyncingGmail
                         ? 'Đang quét thư...'
-                        : 'Đồng bộ $_selectedWallet',
+                        : (selectedRange != null
+                            ? 'Đồng bộ $_selectedWallet (${selectedRange.formatShort()})'
+                            : 'Đồng bộ $_selectedWallet'),
                   ),
                 ),
               ),
@@ -1097,6 +1114,7 @@ class _GmailSyncCardState extends State<_GmailSyncCard> {
                     walletName: _selectedWallet,
                     email: _emailCtrl.text,
                     appPassword: _appPassCtrl.text,
+                    dateRange: selectedRange,
                   ),
             icon: state.isSyncingGmail
                 ? const SizedBox(
@@ -1108,7 +1126,9 @@ class _GmailSyncCardState extends State<_GmailSyncCard> {
             label: Text(
               state.isSyncingGmail
                   ? 'Đang kết nối...'
-                  : 'Gắn Gmail cho $_selectedWallet & Quét',
+                  : (selectedRange != null
+                      ? 'Gắn Gmail & Quét (${selectedRange.formatShort()})'
+                      : 'Gắn Gmail cho $_selectedWallet & Quét'),
             ),
           ),
         ),
@@ -1127,6 +1147,7 @@ class _GmailSyncCardState extends State<_GmailSyncCard> {
         walletCfg != null &&
         walletCfg.method == 'oauth' &&
         walletCfg.isConfigured;
+    final selectedRange = state.dateRangeForWallet(_selectedWallet);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1145,6 +1166,7 @@ class _GmailSyncCardState extends State<_GmailSyncCard> {
                     ? null
                     : () => widget.viewModel.syncViaGoogleOAuth(
                         walletName: _selectedWallet,
+                        dateRange: selectedRange,
                       ),
                 icon: state.isSyncingGmail
                     ? const SizedBox(
@@ -1155,8 +1177,12 @@ class _GmailSyncCardState extends State<_GmailSyncCard> {
                     : const Icon(LucideIcons.logIn, size: 16),
                 label: Text(
                   signedIn
-                      ? 'Quét $_selectedWallet ngay'
-                      : 'Đăng nhập Google cho $_selectedWallet',
+                      ? (selectedRange != null
+                          ? 'Quét $_selectedWallet (${selectedRange.formatShort()})'
+                          : 'Quét $_selectedWallet ngay')
+                      : (selectedRange != null
+                          ? 'Đăng nhập & Quét (${selectedRange.formatShort()})'
+                          : 'Đăng nhập Google cho $_selectedWallet'),
                 ),
               ),
             ),
