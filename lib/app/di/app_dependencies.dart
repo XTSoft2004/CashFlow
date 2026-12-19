@@ -8,6 +8,8 @@ import 'package:cash_flow/data/repositories/sqlite_budget_repository.dart';
 import 'package:cash_flow/data/repositories/sqlite_cash_entry_repository.dart';
 import 'package:cash_flow/data/repositories/sqlite_category_tag_repository.dart';
 import 'package:cash_flow/data/services/app_settings_storage.dart';
+import 'package:cash_flow/data/services/app_update_service.dart';
+import 'package:cash_flow/data/services/database_backup_service.dart';
 import 'package:cash_flow/data/services/learned_category_service.dart';
 import 'package:cash_flow/data/services/local_cash_storage_service.dart';
 import 'package:cash_flow/data/services/template_service.dart';
@@ -33,6 +35,8 @@ class AppDependencies {
     required this.settingsViewModel,
     required this.learnedCategoryService,
     required this.templateService,
+    required this.appUpdateService,
+    this.databaseBackupService,
   });
 
   factory AppDependencies.create() {
@@ -69,6 +73,12 @@ class AppDependencies {
       repository: repository,
       settingsStorage: settingsStorage,
     );
+    final appUpdateService = AppUpdateService(
+      settingsStorage: settingsStorage,
+    );
+    final databaseBackupService = useInMemory
+        ? null
+        : DatabaseBackupService(database: AppDatabase.instance);
 
     return AppDependencies(
       cashEntryRepository: repository,
@@ -76,6 +86,8 @@ class AppDependencies {
       categoryTagRepository: categoryTagRepo,
       learnedCategoryService: learnedCategoryService,
       templateService: templateService,
+      appUpdateService: appUpdateService,
+      databaseBackupService: databaseBackupService,
       dashboardViewModel: DashboardViewModel(
         repository: repository,
         budgetRepository: budgetRepo,
@@ -112,6 +124,8 @@ class AppDependencies {
   final SettingsViewModel settingsViewModel;
   final LearnedCategoryService learnedCategoryService;
   final TemplateService templateService;
+  final AppUpdateService appUpdateService;
+  final DatabaseBackupService? databaseBackupService;
 
   void dispose() {
     dashboardViewModel.dispose();

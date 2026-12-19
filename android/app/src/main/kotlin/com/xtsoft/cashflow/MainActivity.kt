@@ -44,6 +44,9 @@ class MainActivity : FlutterFragmentActivity() {
     private var pendingSaveCsvResult: MethodChannel.Result? = null
     private var pendingSaveCsvContent: String? = null
     private var pendingPickCsvResult: MethodChannel.Result? = null
+    private var pendingSaveJsonResult: MethodChannel.Result? = null
+    private var pendingSaveJsonContent: String? = null
+    private var pendingPickJsonResult: MethodChannel.Result? = null
 
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
@@ -238,6 +241,46 @@ class MainActivity : FlutterFragmentActivity() {
                     }
                     "pickCsvFile" -> {
                         pickCsvFile(result)
+                    }
+                    "getAppInfo" -> {
+                        result.success(getAppInfoMap())
+                    }
+                    "canInstallPackages" -> {
+                        val canInstall = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            packageManager.canRequestPackageInstalls()
+                        } else {
+                            true
+                        }
+                        result.success(canInstall)
+                    }
+                    "openInstallPackagesSettings" -> {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            val intent = Intent(
+                                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                Uri.parse("package:$packageName"),
+                            ).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            startActivity(intent)
+                        }
+                        result.success(true)
+                    }
+                    "installApk" -> {
+                        val filePath = call.argument<String>("filePath")
+                        result.success(installApkFile(filePath))
+                    }
+                    "saveBackupToDownloads" -> {
+                        val fileName = call.argument<String>("fileName") ?: "cashflow_backup.json"
+                        val content = call.argument<String>("content") ?: ""
+                        result.success(saveBackupToDownloads(fileName, content))
+                    }
+                    "exportBackupJson" -> {
+                        val fileName = call.argument<String>("fileName") ?: "cashflow_backup.json"
+                        val content = call.argument<String>("content") ?: ""
+                        exportBackupJson(fileName, content, result)
+                    }
+                    "pickBackupJson" -> {
+                        pickBackupJson(result)
                     }
                     else -> result.notImplemented()
                 }
@@ -547,6 +590,74 @@ class MainActivity : FlutterFragmentActivity() {
         }
     }
 
+    private fun saveBackupToDownloads(fileName: String, content: String): String? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
+        return runCatching {
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+                put(MediaStore.MediaColumns.MIME_TYPE, "application/json")
+                put(
+                    MediaStore.MediaColumns.RELATIVE_PATH,
+                    "${Environment.DIRECTORY_DOWNLOADS}/CashFlow_Backups",
+                )
+            }
+            val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                ?: return null
+            contentResolver.openOutputStream(uri)?.use { out ->
+                out.write(content.toByteArray(Charsets.UTF_8))
+                out.flush()
+            } ?: return null
+            "Download/CashFlow_Backups/$fileName"
+        }.getOrNull()
+    }
+
+    private fun exportBackupJson(
+        fileName: String,
+        content: String,
+        result: MethodChannel.Result,
+    ) {
+        pendingSaveJsonResult?.success(false)
+        pendingSaveJsonResult = result
+        pendingSaveJsonContent = content
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/json"
+            putExtra(Intent.EXTRA_TITLE, fileName)
+        }
+        val launched = runCatching {
+            @Suppress("DEPRECATION")
+            startActivityForResult(intent, 9405)
+            true
+        }.getOrDefault(false)
+        if (!launched) {
+            pendingSaveJsonResult = null
+            pendingSaveJsonContent = null
+            result.success(false)
+        }
+    }
+
+    private fun pickBackupJson(result: MethodChannel.Result) {
+        pendingPickJsonResult?.success(null)
+        pendingPickJsonResult = result
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            putExtra(
+                Intent.EXTRA_MIME_TYPES,
+                arrayOf("application/json", "text/json", "text/plain", "application/octet-stream"),
+            )
+        }
+        val launched = runCatching {
+            @Suppress("DEPRECATION")
+            startActivityForResult(intent, 9406)
+            true
+        }.getOrDefault(false)
+        if (!launched) {
+            pendingPickJsonResult = null
+            result.success(null)
+        }
+    }
+
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         @Suppress("DEPRECATION")
@@ -580,6 +691,37 @@ class MainActivity : FlutterFragmentActivity() {
             val uri = if (resultCode == RESULT_OK) data?.data else null
             val callback = pendingPickCsvResult
             pendingPickCsvResult = null
+            if (uri != null) {
+                val text = runCatching {
+                    contentResolver.openInputStream(uri)
+                        ?.bufferedReader(Charsets.UTF_8)
+                        ?.use { it.readText() }
+                }.getOrNull()
+                callback?.success(text)
+            } else {
+                callback?.success(null)
+            }
+        } else if (requestCode == 9405 && pendingSaveJsonResult != null) {
+            val uri = if (resultCode == RESULT_OK) data?.data else null
+            val content = pendingSaveJsonContent
+            val callback = pendingSaveJsonResult
+            pendingSaveJsonResult = null
+            pendingSaveJsonContent = null
+            if (uri != null && content != null) {
+                val ok = runCatching {
+                    contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(content.toByteArray(Charsets.UTF_8))
+                        out.flush()
+                    } != null
+                }.getOrDefault(false)
+                callback?.success(ok)
+            } else {
+                callback?.success(false)
+            }
+        } else if (requestCode == 9406 && pendingPickJsonResult != null) {
+            val uri = if (resultCode == RESULT_OK) data?.data else null
+            val callback = pendingPickJsonResult
+            pendingPickJsonResult = null
             if (uri != null) {
                 val text = runCatching {
                     contentResolver.openInputStream(uri)
@@ -658,5 +800,49 @@ class MainActivity : FlutterFragmentActivity() {
         ) ?: return false
         val listener = ComponentName(this, BankNotificationListenerService::class.java)
         return flat.split(":").any { ComponentName.unflattenFromString(it) == listener }
+    }
+
+    private fun getAppInfoMap(): Map<String, Any> {
+        val pkgInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            packageManager.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0))
+        } else {
+            @Suppress("DEPRECATION")
+            packageManager.getPackageInfo(packageName, 0)
+        }
+        val versionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            pkgInfo.longVersionCode
+        } else {
+            @Suppress("DEPRECATION")
+            pkgInfo.versionCode.toLong()
+        }
+        return mapOf(
+            "versionName" to (pkgInfo.versionName ?: "1.0.0"),
+            "versionCode" to versionCode,
+            "packageName" to packageName,
+            "filesDir" to filesDir.absolutePath,
+            "cacheDir" to cacheDir.absolutePath,
+        )
+    }
+
+    private fun installApkFile(filePath: String?): Boolean {
+        if (filePath.isNullOrBlank()) return false
+        val apkFile = File(filePath)
+        if (!apkFile.exists() || !apkFile.isFile) return false
+        return try {
+            val contentUri = FileProvider.getUriForFile(
+                this,
+                "$packageName.fileprovider",
+                apkFile,
+            )
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(contentUri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(intent)
+            true
+        } catch (_: Exception) {
+            false
+        }
     }
 }

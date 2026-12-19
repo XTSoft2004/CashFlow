@@ -1,26 +1,69 @@
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 import 'package:cash_flow/data/repositories/in_memory_category_tag_repository.dart';
 
+class DatabaseOpenIssue {
+  const DatabaseOpenIssue({
+    required this.message,
+    required this.error,
+    this.backupSnapshotPath,
+  });
+
+  final String message;
+  final Object error;
+  final String? backupSnapshotPath;
+}
+
 /// Centralized SQLite database manager for CashFlow.
 /// Supports injecting a custom [DatabaseFactory] and [dbPath] for FFI unit tests.
 class AppDatabase {
-  AppDatabase({this._factory, String? dbPath}) : _customPath = dbPath;
+  AppDatabase({
+    this._factory,
+    String? dbPath,
+    Future<void> Function(Database db, int oldVersion, int newVersion)?
+        onUpgradeOverride,
+  }) : _customPath = dbPath,
+       _onUpgradeOverride = onUpgradeOverride;
 
   static final AppDatabase instance = AppDatabase();
 
   static const _dbName = 'cashflow.db';
   static const _dbVersion = 4;
+  static const int currentSchemaVersion = _dbVersion;
 
   final DatabaseFactory? _factory;
   final String? _customPath;
+  final Future<void> Function(Database db, int oldVersion, int newVersion)?
+      _onUpgradeOverride;
   Database? _db;
   Future<Database>? _openingFuture;
   int _ledgerRevision = 0;
 
+  final ValueNotifier<DatabaseOpenIssue?> openIssueNotifier =
+      ValueNotifier<DatabaseOpenIssue?>(null);
+
   int get ledgerRevision => _ledgerRevision;
 
   void notifyLedgerWrite() => _ledgerRevision++;
+
+  void clearOpenError() {
+    openIssueNotifier.value = null;
+  }
+
+  Future<String> getDatabasePath() async {
+    return _customPath ?? p.join(await getDatabasesPath(), _dbName);
+  }
+
+  Future<void> checkpointWal() async {
+    final db = _db;
+    if (db == null || !db.isOpen) return;
+    try {
+      await db.rawQuery('PRAGMA wal_checkpoint(TRUNCATE)');
+    } catch (_) {}
+  }
 
   Future<Database> get database async {
     final existing = _db;
@@ -31,9 +74,9 @@ class AppDatabase {
   }
 
   Future<Database> _open() async {
+    final path = _customPath ?? p.join(await getDatabasesPath(), _dbName);
     try {
       final factory = _factory ?? databaseFactory;
-      final path = _customPath ?? p.join(await getDatabasesPath(), _dbName);
       _db = await factory.openDatabase(
         path,
         options: OpenDatabaseOptions(
@@ -45,16 +88,91 @@ class AppDatabase {
             } catch (_) {}
           },
           onCreate: _onCreate,
-          onUpgrade: _onUpgrade,
+          onUpgrade: _onUpgradeOverride ?? _onUpgrade,
+          onDowngrade: _onDowngrade,
         ),
       );
+      openIssueNotifier.value = null;
       return _db!;
+    } catch (e) {
+      final backupPath = await _findLatestUpgradeBackup(path);
+      openIssueNotifier.value = DatabaseOpenIssue(
+        message:
+            'Không thể mở hoặc nâng cấp dữ liệu ứng dụng. Dữ liệu gốc của bạn vẫn được giữ nguyên để khôi phục.',
+        error: e,
+        backupSnapshotPath: backupPath,
+      );
+      rethrow;
     } finally {
       _openingFuture = null;
     }
   }
 
+  Future<String?> _findLatestUpgradeBackup(String dbPath) async {
+    if (dbPath == ':memory:') return null;
+    try {
+      final dir = Directory(p.dirname(dbPath));
+      if (!await dir.exists()) return null;
+      final baseName = p.basename(dbPath);
+      final candidates = <File>[];
+      await for (final entity in dir.list()) {
+        if (entity is File && p.basename(entity.path).startsWith('$baseName.bak.')) {
+          candidates.add(entity);
+        }
+      }
+      if (candidates.isEmpty) return null;
+      candidates.sort((a, b) => b.path.compareTo(a.path));
+      return candidates.first.path;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _onDowngrade(Database db, int oldVersion, int newVersion) async {
+    try {
+      final path = db.path;
+      if (path.isNotEmpty && path != ':memory:') {
+        final source = File(path);
+        if (await source.exists()) {
+          await source.copy('$path.bak.v$oldVersion');
+        }
+      }
+    } catch (_) {}
+  }
+
+  /// Preserves any existing database file as a `.rescue` snapshot and
+  /// re-creates a clean database ready for JSON backup restoration.
+  Future<void> resetDatabaseForRecovery() async {
+    await close();
+    final path = await getDatabasePath();
+    if (path != ':memory:') {
+      final stamp = DateTime.now().millisecondsSinceEpoch;
+      for (final suffix in const ['', '-wal', '-shm']) {
+        final file = File('$path$suffix');
+        if (await file.exists()) {
+          if (suffix.isEmpty) {
+            await file.rename('$path.rescue.$stamp');
+          } else {
+            await file.delete();
+          }
+        }
+      }
+    }
+    openIssueNotifier.value = null;
+    await database;
+    notifyLedgerWrite();
+  }
+
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
+    try {
+      final path = db.path;
+      if (path.isNotEmpty && path != ':memory:') {
+        final source = File(path);
+        if (await source.exists()) {
+          await source.copy('$path.bak.v$oldVersion');
+        }
+      }
+    } catch (_) {}
     if (oldVersion < 2) {
       await db.execute(
         'ALTER TABLE cash_entries ADD COLUMN is_pending INTEGER NOT NULL DEFAULT 0',
