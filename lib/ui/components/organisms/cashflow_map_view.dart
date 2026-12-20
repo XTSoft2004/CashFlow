@@ -263,7 +263,7 @@ class _CashFlowMapViewState extends State<CashFlowMapView> {
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder);
 
-    final cardRect = const Rect.fromLTWH(shadowPad, shadowPad, cardSize, cardSize);
+    const cardRect = Rect.fromLTWH(shadowPad, shadowPad, cardSize, cardSize);
     final cardRRect = RRect.fromRectAndRadius(
       cardRect,
       const Radius.circular(cardRadius),

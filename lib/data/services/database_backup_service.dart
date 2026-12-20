@@ -50,15 +50,11 @@ class BackupCreationResult {
 class DatabaseBackupService {
   DatabaseBackupService({
     AppDatabase? database,
-    Future<String> Function()? backupDirResolver,
-    Future<String?> Function(String fileName, String content)? downloadsSaver,
-    Future<bool> Function(String fileName, String content)? externalExporter,
-    Future<String?> Function()? externalImporter,
-  }) : _database = database ?? AppDatabase.instance,
-       _backupDirResolver = backupDirResolver,
-       _downloadsSaver = downloadsSaver,
-       _externalExporter = externalExporter,
-       _externalImporter = externalImporter;
+    this._backupDirResolver,
+    this._downloadsSaver,
+    this._externalExporter,
+    this._externalImporter,
+  }) : _database = database ?? AppDatabase.instance;
 
   static const _channel = MethodChannel('com.xtsoft.cashflow/notifications');
 

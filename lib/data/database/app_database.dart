@@ -23,10 +23,8 @@ class AppDatabase {
   AppDatabase({
     this._factory,
     String? dbPath,
-    Future<void> Function(Database db, int oldVersion, int newVersion)?
-        onUpgradeOverride,
-  }) : _customPath = dbPath,
-       _onUpgradeOverride = onUpgradeOverride;
+    this._onUpgradeOverride,
+  }) : _customPath = dbPath;
 
   static final AppDatabase instance = AppDatabase();
 

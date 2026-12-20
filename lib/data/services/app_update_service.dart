@@ -248,10 +248,9 @@ class UpdateCheckResult {
 
 class AppUpdateService {
   AppUpdateService({
-    AppSettingsStorage? settingsStorage,
+    this._settingsStorage,
     HttpClient Function()? httpClientFactory,
-  }) : _settingsStorage = settingsStorage,
-       _httpClientFactory = httpClientFactory ?? HttpClient.new;
+  }) : _httpClientFactory = httpClientFactory ?? HttpClient.new;
 
   static const _channel = MethodChannel('com.xtsoft.cashflow/notifications');
   static const _skippedVersionKey = 'skipped_update_version';
@@ -427,7 +426,9 @@ class AppUpdateService {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
     try {
       await _channel.invokeMethod<bool>('openInstallPackagesSettings');
-    } on MissingPluginException {}
+    } on MissingPluginException {
+      // Ignore missing plugin on unsupported platforms or tests.
+    }
   }
 
   Future<bool> installApk(String filePath) async {

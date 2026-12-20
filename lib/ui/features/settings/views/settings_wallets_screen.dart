@@ -147,7 +147,7 @@ class _SettingsWalletsScreenState extends State<SettingsWalletsScreen> {
                       child: ListView.separated(
                         shrinkWrap: true,
                         itemCount: jsonBackups.length,
-                        separatorBuilder: (_, __) => const Divider(height: 1),
+                        separatorBuilder: (_, _) => const Divider(height: 1),
                         itemBuilder: (_, index) {
                           final item = jsonBackups[index];
                           final dt = item.createdAt.toLocal();
@@ -186,12 +186,14 @@ class _SettingsWalletsScreenState extends State<SettingsWalletsScreen> {
                                           );
                                         }
                                       case Err(:final error):
-                                        ScaffoldMessenger.of(context)
-                                            .showSnackBar(
-                                          SnackBar(
-                                            content: Text(error.toString()),
-                                          ),
-                                        );
+                                        if (mounted) {
+                                          ScaffoldMessenger.of(context)
+                                              .showSnackBar(
+                                            SnackBar(
+                                              content: Text(error.toString()),
+                                            ),
+                                          );
+                                        }
                                     }
                                   },
                                 ),
@@ -216,12 +218,14 @@ class _SettingsWalletsScreenState extends State<SettingsWalletsScreen> {
                                           );
                                         }
                                       case Err(:final error):
-                                        ScaffoldMessenger.of(context)
-                                            .showSnackBar(
-                                          SnackBar(
-                                            content: Text(error.toString()),
-                                          ),
-                                        );
+                                        if (mounted) {
+                                          ScaffoldMessenger.of(context)
+                                              .showSnackBar(
+                                            SnackBar(
+                                              content: Text(error.toString()),
+                                            ),
+                                          );
+                                        }
                                     }
                                   },
                                   child: const Text('Khôi phục'),
@@ -261,9 +265,11 @@ class _SettingsWalletsScreenState extends State<SettingsWalletsScreen> {
                         );
                       }
                     case Err(:final error):
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text(error.toString())),
-                      );
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text(error.toString())),
+                        );
+                      }
                   }
                 },
                 child: const Text('Chọn từ máy'),
@@ -288,9 +294,11 @@ class _SettingsWalletsScreenState extends State<SettingsWalletsScreen> {
                         );
                       }
                     case Err(:final error):
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text(error.toString())),
-                      );
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text(error.toString())),
+                        );
+                      }
                   }
                 },
                 child: const Text('Sao lưu ngay'),
