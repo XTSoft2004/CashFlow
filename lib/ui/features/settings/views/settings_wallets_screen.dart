@@ -13,6 +13,7 @@ import 'package:cash_flow/core/utils/currency_formatter.dart';
 import 'package:cash_flow/data/services/app_update_service.dart';
 import 'package:cash_flow/data/services/database_backup_service.dart';
 import 'package:cash_flow/data/services/template_service.dart';
+import 'package:cash_flow/ui/features/settings/views/settings_debug_log_screen.dart';
 import 'package:cash_flow/domain/repositories/category_tag_repository.dart';
 import 'package:cash_flow/ui/components/atoms/app_gap.dart';
 import 'package:cash_flow/ui/components/atoms/app_progress_bar.dart';
@@ -789,6 +790,17 @@ class _SettingsWalletsScreenState extends State<SettingsWalletsScreen> {
                       onTap: _checkingUpdate ? null : _checkForUpdatesManually,
                     ),
                   ],
+                  const Divider(),
+                  _SettingsNavTile(
+                    icon: LucideIcons.terminal,
+                    title: 'Debug Log',
+                    subtitle: 'Xem nhật ký lỗi & sự kiện hệ thống',
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const SettingsDebugLogScreen(),
+                      ),
+                    ),
+                  ),
                   const Divider(),
                   _SettingsNavTile(
                     icon: LucideIcons.trash2,

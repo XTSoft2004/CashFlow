@@ -72,6 +72,26 @@ jobs:
       - name: Run tests
         run: flutter test
 
+      - name: Configure Android Release Keystore
+        env:
+          KEYSTORE_CONFIG: ${{ secrets.ANDROID_KEYSTORE_CONFIG }}
+        run: |
+          if [ -n "$KEYSTORE_CONFIG" ]; then
+            echo "$KEYSTORE_CONFIG" | jq -r '.keystoreBase64' | base64 --decode > android/app/release.keystore
+            STORE_PASSWORD=$(echo "$KEYSTORE_CONFIG" | jq -r '.storePassword')
+            KEY_PASSWORD=$(echo "$KEYSTORE_CONFIG" | jq -r '.keyPassword')
+            KEY_ALIAS=$(echo "$KEYSTORE_CONFIG" | jq -r '.keyAlias')
+            cat <<EOF > android/key.properties
+          storePassword=$STORE_PASSWORD
+          keyPassword=$KEY_PASSWORD
+          keyAlias=$KEY_ALIAS
+          storeFile=release.keystore
+          EOF
+            echo "Release keystore configured."
+          else
+            echo "ANDROID_KEYSTORE_CONFIG not set; falling back to debug signing."
+          fi
+
       - name: Build Android APK
         run: |
           flutter build apk --release \

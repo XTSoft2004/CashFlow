@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:cash_flow/core/logging/debug_log_service.dart';
 import 'package:cash_flow/core/result/result.dart';
 import 'package:cash_flow/core/utils/bank_email_parser.dart';
 import 'package:cash_flow/data/services/imap_email_sync_service.dart';
@@ -114,7 +115,13 @@ class GoogleGmailApiService {
         emails: filteredEmails,
         historyId: batch.historyId,
       ));
-    } on GoogleSignInException catch (e) {
+    } on GoogleSignInException catch (e, stack) {
+      DebugLogService.instance.error(
+        'GoogleSignIn',
+        'GoogleSignInException code=${e.code.name} description=${e.description} details=${e.details}',
+        e,
+        stack,
+      );
       if (e.code == GoogleSignInExceptionCode.canceled) {
         return Err(Exception('Bạn đã hủy đăng nhập Google.'));
       }
@@ -123,7 +130,13 @@ class GoogleGmailApiService {
           'Google OAuth lỗi (${e.code.name}${e.description != null ? ': ${e.description}' : ''}). Hãy dùng tab IMAP nếu chưa xong OAuth.',
         ),
       );
-    } on Exception catch (e) {
+    } on Exception catch (e, stack) {
+      DebugLogService.instance.error(
+        'GoogleSignIn',
+        'Unexpected exception during Gmail sync',
+        e,
+        stack,
+      );
       return Err(e);
     }
   }
