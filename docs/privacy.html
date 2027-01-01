@@ -20,7 +20,7 @@
 
     <main class="card">
       <h1>Privacy Policy</h1>
-      <p><strong>Last updated:</strong> December 19, 2026</p>
+      <p><strong>Last updated:</strong> January 1, 2027</p>
       <p>
         CashFlow (<code>com.xtsoft.cashflow</code>) is a personal cash-flow management application
         developed by XTSoft. This policy explains what data CashFlow accesses, how it is used,
@@ -32,7 +32,8 @@
         By default, all data you create in CashFlow — including transactions, wallets, categories,
         budgets, notes, optional location coordinates, and receipt photos — is stored locally on your
         device in an SQLite database and OS-protected secure storage. CashFlow does not maintain a
-        remote user database or transmit your ledger to developer servers.
+        remote user database or transmit your ledger to developer servers. Some optional features contact
+        third-party services directly from your device; these are listed in section 3.
       </p>
 
       <h2>2. Google Account &amp; Gmail API Data</h2>
@@ -46,9 +47,12 @@
       <p><strong>How CashFlow uses Gmail data:</strong></p>
       <ul>
         <li>Requests are sent directly from your device to Google's Gmail REST API (<code>gmail.googleapis.com</code>) over HTTPS.</li>
-        <li>Queries are filtered to supported bank and e-wallet sender domains and exclude <code>SPAM</code>, <code>TRASH</code>, <code>DRAFT</code>, and <code>SENT</code> folders.</li>
+        <li>The first sync searches only for messages from supported bank and e-wallet sender domains. Later syncs ask Gmail which messages are new since the last sync, and read each new message's labels, size, and email headers to identify the sender.</li>
+        <li>The content of a message is downloaded only if it comes from a supported bank or e-wallet sender. Messages in <code>SPAM</code>, <code>TRASH</code>, <code>DRAFT</code>, and <code>SENT</code> are skipped.</li>
         <li>Email content is parsed strictly on your device to extract transaction details (amount, date, merchant/description, bank source, and reference ID for deduplication).</li>
-        <li>CashFlow does <strong>not</strong> store raw email bodies, does <strong>not</strong> modify or delete any email, and does <strong>not</strong> send Gmail data to developer servers, advertisers, or third parties.</li>
+        <li>When a transaction is found, CashFlow saves it on your device together with that email's subject and plain text, which are kept in the transaction's note so you can check it. You can edit or delete it at any time. Messages that are not recognized as transactions are not saved.</li>
+        <li>The transaction's note, including this text, is part of any CSV export or backup you create.</li>
+        <li>CashFlow does <strong>not</strong> modify or delete any email, and does <strong>not</strong> send Gmail data to developer servers, advertisers, or third parties.</li>
       </ul>
 
       <div class="note">
@@ -64,7 +68,10 @@
         <li><strong>IMAP sync:</strong> If you choose IMAP instead of Gmail OAuth, your credentials are stored locally in encrypted device storage and used directly to connect to your mail server.</li>
         <li><strong>Notification access (Android):</strong> Used only locally to parse bank and e-wallet balance-change notifications into transactions.</li>
         <li><strong>Camera &amp; photos:</strong> Used to scan VietQR codes and attach receipts locally.</li>
-        <li><strong>Location:</strong> Used optionally to tag transaction locations on the map.</li>
+        <li><strong>Location:</strong> If you grant location permission, CashFlow can tag transactions with your location. The coordinates are sent to OpenStreetMap Nominatim (<code>nominatim.openstreetmap.org</code>) to look up a street address, and are stored locally with the transaction.</li>
+        <li><strong>Maps:</strong> Map views load map data from OpenFreeMap (<code>tiles.openfreemap.org</code>) or CARTO (<code>basemaps.cartocdn.com</code>), which receive your IP address and the map area being viewed.</li>
+        <li><strong>VietQR payments:</strong> When you choose to pay a scanned QR code with a banking app, the payment details in that code (account, amount, and description) are passed to that app. If it cannot be opened directly, a VietQR link (<code>dl.vietqr.io</code>) containing these details may be opened instead.</li>
+        <li><strong>App updates:</strong> CashFlow contacts GitHub (<code>api.github.com</code>) to check for new versions. GitHub receives your IP address, but no financial or Gmail data.</li>
         <li><strong>Biometric authentication:</strong> Handled by your operating system to lock/unlock the app; biometric data is never accessed or stored by CashFlow.</li>
       </ul>
 
@@ -78,7 +85,8 @@
       <ul>
         <li><strong>Disconnect Gmail in-app:</strong> Sign out or remove the wallet sync configuration inside CashFlow at any time.</li>
         <li><strong>Revoke Google OAuth access:</strong> Visit <a href="https://myaccount.google.com/permissions" rel="noopener noreferrer">Google Account Permissions</a> and remove CashFlow.</li>
-        <li><strong>Delete all local data:</strong> Clear the app's storage in device settings or uninstall CashFlow. This permanently removes the local database and stored tokens on your device.</li>
+        <li><strong>Delete all local data:</strong> Clear the app's storage in device settings or uninstall CashFlow. This removes the local database and stored credentials from your device.</li>
+        <li><strong>Delete exports and backups:</strong> CSV files you export and backup copies saved to <code>Downloads/CashFlow_Backups</code> (for example before an app update) stay on your device after uninstalling. Delete those files yourself if you no longer need them.</li>
       </ul>
 
       <h2>6. Children's Privacy</h2>
