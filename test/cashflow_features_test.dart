@@ -440,6 +440,7 @@ void main() {
 
   group('MainShellScreen navigation', () {
     testWidgets('switches across 4 tabs and transaction modes', (tester) async {
+      final now = DateTime.now();
       await tester.pumpWidget(const CashFlowApp());
       await tester.pumpAndSettle();
 
@@ -449,7 +450,10 @@ void main() {
 
       await tester.tap(find.text('Lịch'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('Tháng 12/2026'), findsOneWidget);
+      expect(
+        find.textContaining('Tháng ${now.month}/${now.year}'),
+        findsOneWidget,
+      );
 
       await tester.tap(find.byTooltip('Bản đồ chi tiêu'));
       await tester.pumpAndSettle();
