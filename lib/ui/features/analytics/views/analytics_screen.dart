@@ -18,6 +18,7 @@ import 'package:cash_flow/ui/components/organisms/cashflow_header.dart';
 import 'package:cash_flow/ui/components/organisms/section_header.dart';
 import 'package:cash_flow/ui/features/analytics/view_models/analytics_view_model.dart';
 import 'package:cash_flow/ui/features/analytics/views/widgets/category_donut_chart.dart';
+import 'package:cash_flow/ui/features/analytics/views/widgets/monthly_report_dialog.dart';
 
 class AnalyticsScreen extends StatefulWidget {
   const AnalyticsScreen({
@@ -40,6 +41,28 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
   void initState() {
     super.initState();
     Future.microtask(widget.viewModel.load);
+  }
+
+  void _openMonthlyReport() {
+    final state = widget.viewModel.state;
+    if (state.isLoading || state.errorMessage != null) {
+      final message = state.isLoading
+          ? 'Đang tải dữ liệu thống kê.'
+          : 'Chưa tải được dữ liệu thống kê để xuất báo cáo.';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+      return;
+    }
+    showDialog<void>(
+      context: context,
+      builder: (_) => MonthlyReportDialog(
+        analytics: state,
+        categoryLabels: {
+          if (widget.categoryTagRepository case final repository?)
+            for (final category in repository.currentCategories)
+              category.key: category.name,
+        },
+      ),
+    );
   }
 
   void _openAddBudgetDialog({BudgetLimit? existing}) {
@@ -137,6 +160,11 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
         title: 'Thống kê',
         subtitle: 'Chi tiêu theo danh mục & hạn mức',
         actions: [
+          CashFlowHeaderAction(
+            icon: LucideIcons.fileText,
+            tooltip: 'Báo cáo tháng PDF',
+            onPressed: _openMonthlyReport,
+          ),
           CashFlowHeaderAction(
             icon: LucideIcons.plus,
             tooltip: 'Thêm hạn mức',

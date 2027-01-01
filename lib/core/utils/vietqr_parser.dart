@@ -334,9 +334,9 @@ abstract final class VietQrImageGenerator {
     DateTime? createdAt,
   }) async {
     if (rawPayload.trim().isEmpty) return null;
-    final qrCode = QrCode(
-      payload: QrPayload.fromString(rawPayload),
-      errorCorrectLevel: QrErrorCorrectLevel.medium,
+    final qrCode = QrCode.fromData(
+      data: rawPayload,
+      errorCorrectLevel: QrErrorCorrectLevel.M,
     );
     final qrImage = QrImage(qrCode);
     final moduleCount = qrImage.moduleCount;
