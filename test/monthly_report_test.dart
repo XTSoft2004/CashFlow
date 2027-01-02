@@ -38,6 +38,7 @@ void main() {
           income,
           expense,
           expense.copyWith(id: 'pending', isPending: true),
+          expense.copyWith(id: 'transfer', type: CashEntryType.transfer),
           expense.copyWith(id: 'next', occurredAt: DateTime(2027, 1).toUtc()),
           expense.copyWith(id: 'prior', occurredAt: DateTime(2026, 11, 30)),
         ],

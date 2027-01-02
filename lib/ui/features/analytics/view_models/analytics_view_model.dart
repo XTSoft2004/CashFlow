@@ -50,7 +50,7 @@ class AnalyticsState {
       DateTime(now.year, now.month - 1),
     };
     for (final entry in entries) {
-      if (entry.isPending) continue;
+      if (entry.isPending || entry.type == CashEntryType.transfer) continue;
       final date = entry.occurredAt.toLocal();
       months.add(DateTime(date.year, date.month));
     }
@@ -65,6 +65,7 @@ class AnalyticsState {
       entries: entries
           .where(
             (entry) =>
+                entry.type != CashEntryType.transfer &&
                 !entry.occurredAt.isBefore(start) &&
                 entry.occurredAt.isBefore(end),
           )

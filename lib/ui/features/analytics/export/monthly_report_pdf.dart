@@ -323,14 +323,14 @@ class _Totals {
   int expense = 0;
 
   void add(CashEntry entry) {
-    count++;
     switch (entry.type) {
       case CashEntryType.income:
         income += entry.amount;
       case CashEntryType.expense:
         expense += entry.amount;
       case CashEntryType.transfer:
-        break;
+        return;
     }
+    count++;
   }
 }
