@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
+import 'package:cash_flow/core/logging/debug_log_service.dart';
 import 'package:cash_flow/core/result/result.dart';
 import 'package:cash_flow/core/utils/bank_email_parser.dart';
 import 'package:cash_flow/data/services/imap_email_sync_service.dart';
@@ -24,6 +26,22 @@ class GoogleGmailApiService {
     _initialized = true;
   }
 
+  @visibleForTesting
+  static String buildDateRangeQuery(SyncDateRange range) {
+    final normalized = range.normalized();
+    // Pad by 2 minutes on each boundary for Gmail search, then enforce exact
+    // local calendar-day filtering in Dart after decoding internalDate/Date.
+    final afterEpoch = normalized.startOfFrom
+            .subtract(const Duration(minutes: 2))
+            .millisecondsSinceEpoch ~/
+        1000;
+    final beforeEpoch = normalized.endExclusive
+            .add(const Duration(minutes: 2))
+            .millisecondsSinceEpoch ~/
+        1000;
+    return 'after:$afterEpoch before:$beforeEpoch';
+  }
+
   Future<
     Result<
       ({String email, List<RawBankEmail> emails, String? historyId}),
@@ -33,6 +51,7 @@ class GoogleGmailApiService {
   signInAndFetch({
     int maxMessages = 50,
     String query = 'newer_than:7d',
+    SyncDateRange? dateRange,
     Set<String> skipUids = const {},
     bool interactive = true,
     String? historyId,
@@ -76,19 +95,33 @@ class GoogleGmailApiService {
         );
       }
 
+      final normalizedRange = dateRange?.normalized();
       final batch = await _fetchMessagesWithHeaders(
         headers,
-        maxMessages: maxMessages,
-        query: query,
-        skipUids: skipUids,
-        historyId: historyId,
+        maxMessages: normalizedRange != null ? 200 : maxMessages,
+        query: normalizedRange != null
+            ? buildDateRangeQuery(normalizedRange)
+            : query,
+        skipUids: normalizedRange != null ? const {} : skipUids,
+        historyId: normalizedRange != null ? null : historyId,
       );
+      final filteredEmails = normalizedRange == null
+          ? batch.emails
+          : batch.emails
+                .where((mail) => normalizedRange.contains(mail.receivedAt))
+                .toList(growable: false);
       return Ok((
         email: account.email,
-        emails: batch.emails,
+        emails: filteredEmails,
         historyId: batch.historyId,
       ));
-    } on GoogleSignInException catch (e) {
+    } on GoogleSignInException catch (e, stack) {
+      DebugLogService.instance.error(
+        'GoogleSignIn',
+        'GoogleSignInException code=${e.code.name} description=${e.description} details=${e.details}',
+        e,
+        stack,
+      );
       if (e.code == GoogleSignInExceptionCode.canceled) {
         return Err(Exception('Bạn đã hủy đăng nhập Google.'));
       }
@@ -97,7 +130,13 @@ class GoogleGmailApiService {
           'Google OAuth lỗi (${e.code.name}${e.description != null ? ': ${e.description}' : ''}). Hãy dùng tab IMAP nếu chưa xong OAuth.',
         ),
       );
-    } on Exception catch (e) {
+    } on Exception catch (e, stack) {
+      DebugLogService.instance.error(
+        'GoogleSignIn',
+        'Unexpected exception during Gmail sync',
+        e,
+        stack,
+      );
       return Err(e);
     }
   }
@@ -177,7 +216,7 @@ class GoogleGmailApiService {
             if (id != null) ids.add(id);
           }
           page = result['nextPageToken'] as String?;
-        } while (page != null);
+        } while (page != null && ids.length < 500);
       }
 
       Future<RawBankEmail?> fetch(String id) async {

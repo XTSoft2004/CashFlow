@@ -100,7 +100,11 @@ class TransactionFilter {
   bool matches(CashEntry entry, {DateTime? now}) {
     if (type != null && entry.type != type) return false;
     if (category != null && entry.category != category) return false;
-    if (walletName != null && entry.walletName != walletName) return false;
+    if (walletName != null &&
+        entry.walletName != walletName &&
+        entry.toWalletName != walletName) {
+      return false;
+    }
     if (source != null && entry.source != source) return false;
     if (onlyWithPhotos && !entry.hasPhotos) return false;
     if (onlyWithLocation && !entry.hasLocation) return false;
@@ -121,6 +125,7 @@ class TransactionFilter {
 
   bool matchesTransfer(WalletTransfer transfer, {DateTime? now}) =>
       _matchesMove(
+        kind: CashEntryType.transfer,
         wallets: [transfer.fromWallet, transfer.toWallet],
         amount: transfer.amount,
         text:
@@ -149,13 +154,14 @@ class TransactionFilter {
   /// Transfers and loans are neither income nor expense and have no category,
   /// source, photo or place, so asking for any of those leaves them out.
   bool _matchesMove({
+    CashEntryType? kind,
     required List<String> wallets,
     required int amount,
     required String text,
     required DateTime at,
     DateTime? now,
   }) {
-    if (type != null ||
+    if ((type != null && type != kind) ||
         category != null ||
         source != null ||
         onlyWithPhotos ||

@@ -5,6 +5,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Conv
 
 ## [Unreleased]
 
+### Merge: `origin/master` into the Ốc redesign
+- **Data**: database version 6 joins two lines that each had a version 4 (`to_wallet_name` and `wallet_transfers`), from either side.
+- **Transfer**: new transfers use `TransferSheet`. Transfers saved as transactions (`CashEntryType.transfer`) keep working and no longer count as spending in the calendar, widgets and PDF report.
+- **Backup**: the JSON backup includes wallet transfers, loans and repayments.
+
 ### Commit: `feat(backup): transfers, loans and balance corrections in the CSV`
 - **Backup**: the CSV export also holds wallet transfers, loans, repayments and balance corrections, in rows told apart by `type` with four new columns (`to_wallet`, `person`, `due_date`, `debt_id`). Importing skips what is already stored, and after "clear all transactions" ties kept loans to their wallets again. Older backup files still import; older app versions skip the new rows.
 

@@ -12,10 +12,13 @@ import 'package:cash_flow/domain/models/cash_entry.dart';
   var expense = 0;
   for (final e in entries) {
     if (e.isPending) continue;
-    if (e.type == CashEntryType.income) {
-      income += e.amount;
-    } else {
-      expense += e.amount;
+    switch (e.type) {
+      case CashEntryType.income:
+        income += e.amount;
+      case CashEntryType.expense:
+        expense += e.amount;
+      case CashEntryType.transfer:
+        break;
     }
   }
   return (income: income, expense: expense);

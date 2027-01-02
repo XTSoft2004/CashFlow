@@ -370,6 +370,9 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
             : _noteController.text.trim(),
         photoPaths: List<String>.unmodifiable(_photoPaths),
         walletName: _wallet,
+        toWalletName: _type == CashEntryType.transfer
+            ? existing?.toWalletName
+            : null,
         latitude: _attachLocation ? _latitude : null,
         longitude: _attachLocation ? _longitude : null,
         locationName: _attachLocation
@@ -409,7 +412,8 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
         OcMotion.expenseBig,
         'Khoản này nặng vỏ đấy!',
       ),
-      CashEntryType.expense => (OcMotion.save, 'Đã cất vào vỏ'),
+      CashEntryType.expense ||
+      CashEntryType.transfer => (OcMotion.save, 'Đã cất vào vỏ'),
     };
     OcReaction.show(context, motion, message: message);
   }
@@ -425,9 +429,11 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
     final softBg = isLight
         ? AppColors.lightSoftSurface
         : AppColors.darkSoftSurface;
-    final activeTypeColor = _type == CashEntryType.income
-        ? AppColors.incomeFor(context)
-        : AppColors.expenseFor(context);
+    final activeTypeColor = switch (_type) {
+      CashEntryType.income => AppColors.incomeFor(context),
+      CashEntryType.expense => AppColors.expenseFor(context),
+      CashEntryType.transfer => scheme.primary,
+    };
     final parsedAmount =
         CurrencyFormatter.evaluateExpression(_amountController.text) ?? 0;
     final hasExprOp = RegExp(r'[+\-×÷]').hasMatch(_amountController.text);
@@ -493,17 +499,26 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
                       AppSegmentedControl<CashEntryType>(
                         selected: _type,
                         onChanged: (type) => setState(() => _type = type),
-                        options: const [
-                          AppSegmentOption(
+                        options: [
+                          const AppSegmentOption(
                             value: CashEntryType.expense,
                             label: 'Chi tiêu',
                             icon: LucideIcons.arrowUpRight,
                           ),
-                          AppSegmentOption(
+                          const AppSegmentOption(
                             value: CashEntryType.income,
                             label: 'Thu nhập',
                             icon: LucideIcons.arrowDownLeft,
                           ),
+                          // New transfers have their own sheet; this keeps
+                          // the type of one saved as a transaction earlier.
+                          if (widget.initialEntry?.type ==
+                              CashEntryType.transfer)
+                            const AppSegmentOption(
+                              value: CashEntryType.transfer,
+                              label: 'Chuyển ví',
+                              icon: LucideIcons.arrowLeftRight,
+                            ),
                         ],
                       ),
                       const AppGap.xs(),

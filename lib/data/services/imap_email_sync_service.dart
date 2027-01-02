@@ -3,11 +3,71 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 
+import 'package:flutter/foundation.dart';
 import 'package:cash_flow/core/result/result.dart';
 import 'package:cash_flow/core/utils/bank_email_parser.dart';
 import 'package:cash_flow/data/database/app_database.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+
+@immutable
+class SyncDateRange {
+  const SyncDateRange({required this.from, required this.to});
+
+  final DateTime from;
+  final DateTime to;
+
+  DateTime get startOfFrom => DateTime(from.year, from.month, from.day);
+  DateTime get endInclusiveDay => DateTime(to.year, to.month, to.day);
+  DateTime get endExclusive => endInclusiveDay.add(const Duration(days: 1));
+
+  SyncDateRange normalized() {
+    final a = startOfFrom;
+    final b = endInclusiveDay;
+    return a.isAfter(b)
+        ? SyncDateRange(from: b, to: a)
+        : SyncDateRange(from: a, to: b);
+  }
+
+  bool contains(DateTime timestamp) {
+    final local = timestamp.toLocal();
+    return !local.isBefore(startOfFrom) && local.isBefore(endExclusive);
+  }
+
+  bool includesToday({DateTime? now}) {
+    final ref = (now ?? DateTime.now()).toLocal();
+    final today = DateTime(ref.year, ref.month, ref.day);
+    return !endInclusiveDay.isBefore(today);
+  }
+
+  String formatShort() {
+    final r = normalized();
+    final f =
+        '${r.from.day.toString().padLeft(2, '0')}/${r.from.month.toString().padLeft(2, '0')}';
+    final t =
+        '${r.to.day.toString().padLeft(2, '0')}/${r.to.month.toString().padLeft(2, '0')}';
+    return '$f - $t';
+  }
+
+  String formatFull() {
+    final r = normalized();
+    final f =
+        '${r.from.day.toString().padLeft(2, '0')}/${r.from.month.toString().padLeft(2, '0')}/${r.from.year}';
+    final t =
+        '${r.to.day.toString().padLeft(2, '0')}/${r.to.month.toString().padLeft(2, '0')}/${r.to.year}';
+    return '$f - $t';
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SyncDateRange &&
+          startOfFrom == other.startOfFrom &&
+          endInclusiveDay == other.endInclusiveDay;
+
+  @override
+  int get hashCode => Object.hash(startOfFrom, endInclusiveDay);
+}
 
 class ImapSyncConfig {
   const ImapSyncConfig({
@@ -20,6 +80,8 @@ class ImapSyncConfig {
     this.lastSyncAt,
     this.syncedUids = const {},
     this.historyId,
+    this.syncFromDate,
+    this.syncToDate,
   });
 
   final String walletName;
@@ -31,6 +93,13 @@ class ImapSyncConfig {
   final DateTime? lastSyncAt;
   final Set<String> syncedUids;
   final String? historyId;
+  final DateTime? syncFromDate;
+  final DateTime? syncToDate;
+
+  SyncDateRange? get syncRange {
+    if (syncFromDate == null || syncToDate == null) return null;
+    return SyncDateRange(from: syncFromDate!, to: syncToDate!).normalized();
+  }
 
   bool get isConfigured =>
       email.trim().isNotEmpty &&
@@ -46,6 +115,9 @@ class ImapSyncConfig {
     DateTime? lastSyncAt,
     Set<String>? syncedUids,
     String? historyId,
+    DateTime? syncFromDate,
+    DateTime? syncToDate,
+    bool clearSyncRange = false,
     bool resetSync = false,
   }) {
     return ImapSyncConfig(
@@ -58,6 +130,8 @@ class ImapSyncConfig {
       lastSyncAt: resetSync ? null : lastSyncAt ?? this.lastSyncAt,
       syncedUids: resetSync ? const {} : syncedUids ?? this.syncedUids,
       historyId: resetSync ? null : historyId ?? this.historyId,
+      syncFromDate: clearSyncRange ? null : syncFromDate ?? this.syncFromDate,
+      syncToDate: clearSyncRange ? null : syncToDate ?? this.syncToDate,
     );
   }
 
@@ -69,6 +143,8 @@ class ImapSyncConfig {
     'imapHost': imapHost,
     'enabled': enabled,
     'lastSyncAt': lastSyncAt?.toIso8601String(),
+    'syncFromDate': syncFromDate?.toIso8601String(),
+    'syncToDate': syncToDate?.toIso8601String(),
     // shortcut: cap persisted UID cache to latest 400 entries to keep settings small.
     'syncedUids': syncedUids.toList().reversed.take(400).toList(),
   };
@@ -84,6 +160,12 @@ class ImapSyncConfig {
       enabled: (json['enabled'] as bool?) ?? false,
       lastSyncAt: json['lastSyncAt'] != null
           ? DateTime.tryParse(json['lastSyncAt'] as String)
+          : null,
+      syncFromDate: json['syncFromDate'] != null
+          ? DateTime.tryParse(json['syncFromDate'] as String)
+          : null,
+      syncToDate: json['syncToDate'] != null
+          ? DateTime.tryParse(json['syncToDate'] as String)
           : null,
       syncedUids: ((json['syncedUids'] as List<dynamic>?) ?? const [])
           .map((e) => e.toString())
@@ -213,12 +295,51 @@ class ImapEmailSyncService {
     }
   });
 
+  @visibleForTesting
+  static String buildImapSearchCriteria({
+    SyncDateRange? dateRange,
+    int daysBack = 7,
+    int lastUid = 0,
+    DateTime? now,
+  }) {
+    if (dateRange != null) {
+      final r = dateRange.normalized();
+      // Pad by 1 day on both ends to account for server/client timezone skew,
+      // then enforce exact local date boundaries after fetching INTERNALDATE/Date.
+      final since = _formatImapDate(
+        r.startOfFrom.subtract(const Duration(days: 1)),
+      );
+      final before = _formatImapDate(
+        r.endExclusive.add(const Duration(days: 1)),
+      );
+      return 'SINCE $since BEFORE $before';
+    }
+    if (lastUid > 0) return 'UID ${lastUid + 1}:*';
+    final since = _formatImapDate(
+      (now ?? DateTime.now()).subtract(Duration(days: daysBack)),
+    );
+    return 'SINCE $since';
+  }
+
+  @visibleForTesting
+  static String? extractFromHeader(String rawHeaders) {
+    final unfolded = rawHeaders.replaceAll(RegExp(r'\r?\n[ \t]+'), ' ');
+    final match = RegExp(
+      r'^from\s*:\s*(.+)$',
+      caseSensitive: false,
+      multiLine: true,
+    ).firstMatch(unfolded);
+    final val = match?.group(1)?.trim();
+    return (val == null || val.isEmpty) ? null : val;
+  }
+
   Future<Result<List<RawBankEmail>, Exception>> fetchRecentEmails({
     required String email,
     required String appPassword,
     String host = 'imap.gmail.com',
     int port = 993,
     int daysBack = 7,
+    SyncDateRange? dateRange,
     int? maxMessages,
     Set<String> syncedUids = const {},
   }) async {
@@ -260,27 +381,46 @@ class ImapEmailSyncService {
       if (validity == null) {
         return Err(Exception('Máy chủ IMAP thiếu UIDVALIDITY.'));
       }
+      final explicitRange = dateRange?.normalized();
       final prefix = '$validity:';
       final seen = syncedUids.where((id) => id.startsWith(prefix));
-      final lastUid = seen
-          .map((id) => int.tryParse(id.substring(prefix.length)) ?? 0)
-          .fold<int>(0, (last, uid) => uid > last ? uid : last);
-      final since = _formatImapDate(
-        DateTime.now().subtract(Duration(days: daysBack)),
+      final lastUid = explicitRange != null
+          ? 0
+          : seen
+              .map((id) => int.tryParse(id.substring(prefix.length)) ?? 0)
+              .fold<int>(0, (last, uid) => uid > last ? uid : last);
+      final criteria = buildImapSearchCriteria(
+        dateRange: explicitRange,
+        daysBack: daysBack,
+        lastUid: lastUid,
       );
-      final criteria = lastUid == 0 ? 'SINCE $since' : 'UID ${lastUid + 1}:*';
       final search = await session.sendCommand('UID SEARCH $criteria');
       if (!search.isOk) return Err(Exception('Tìm thư IMAP thất bại.'));
       final uids =
           _extractUids(search.lines)
-              .where((uid) => int.parse(uid) > lastUid)
+              .where((uid) => explicitRange != null || int.parse(uid) > lastUid)
               .toList()
             ..sort((a, b) => int.parse(a).compareTo(int.parse(b)));
-      final targetUids = maxMessages != null && uids.length > maxMessages
-          ? uids.sublist(uids.length - maxMessages)
+      final cap = maxMessages ?? (explicitRange != null ? 400 : null);
+      final targetUids = cap != null && uids.length > cap
+          ? uids.sublist(uids.length - cap)
           : uids;
       final emails = <RawBankEmail>[];
+      final prefilterSender = explicitRange != null || targetUids.length > 12;
       for (final uid in targetUids) {
+        if (prefilterSender) {
+          final headerResp = await session.sendCommand(
+            'UID FETCH $uid (BODY.PEEK[HEADER.FIELDS (FROM)])',
+          );
+          if (headerResp.isOk && headerResp.literals.isNotEmpty) {
+            final fromVal = extractFromHeader(
+              utf8.decode(headerResp.literals.first, allowMalformed: true),
+            );
+            if (fromVal != null && BankEmailParser.bankForSender(fromVal) == null) {
+              continue;
+            }
+          }
+        }
         final fetchResp = await session.sendCommand(
           'UID FETCH $uid (INTERNALDATE BODY.PEEK[]<0.1048577>)',
         );
@@ -293,16 +433,18 @@ class ImapEmailSyncService {
           r'INTERNALDATE "([^"]+)"',
           caseSensitive: false,
         ).firstMatch(fetchResp.lines.join('\n'))?.group(1);
-        emails.add(
-          await decodeIncomingMime(
-            '$prefix$uid',
-            fetchResp.literals.first,
-            fallbackReceivedAt: internal == null
-                ? null
-                : _parseMailDate(internal),
-            gmailMailbox: host.trim().toLowerCase() == 'imap.gmail.com',
-          ),
+        final decoded = await decodeIncomingMime(
+          '$prefix$uid',
+          fetchResp.literals.first,
+          fallbackReceivedAt: internal == null
+              ? null
+              : _parseMailDate(internal),
+          gmailMailbox: host.trim().toLowerCase() == 'imap.gmail.com',
         );
+        if (explicitRange != null && !explicitRange.contains(decoded.receivedAt)) {
+          continue;
+        }
+        emails.add(decoded);
       }
 
       await session.sendCommand('LOGOUT');

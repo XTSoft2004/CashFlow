@@ -202,7 +202,11 @@ void main() {
     addTearDown(() => databaseFactoryFfi.deleteDatabase(path));
     final old = await databaseFactoryFfi.openDatabase(
       path,
-      options: OpenDatabaseOptions(version: 4, onCreate: (_, _) {}),
+      options: OpenDatabaseOptions(
+        version: 4,
+        onCreate: (db, _) =>
+            db.execute('CREATE TABLE cash_entries (id TEXT PRIMARY KEY)'),
+      ),
     );
     await old.close();
     final db = AppDatabase(factory: databaseFactoryFfi, dbPath: path);

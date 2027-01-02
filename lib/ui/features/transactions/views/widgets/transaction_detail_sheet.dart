@@ -115,12 +115,16 @@ class _TransactionDetailSheetState extends State<TransactionDetailSheet> {
   @override
   Widget build(BuildContext context) {
     final entry = widget.entry;
-    final isIncome = entry.type == CashEntryType.income;
-    final amountColor =
-        isIncome ? AppColors.incomeFor(context) : AppColors.expenseFor(context);
-    final typeLabel = isIncome ? 'Thu nhập' : 'Chi tiêu';
+    final (amountColor, typeLabel, prefix) = switch (entry.type) {
+      CashEntryType.income => (AppColors.incomeFor(context), 'Thu nhập', '+'),
+      CashEntryType.expense => (AppColors.expenseFor(context), 'Chi tiêu', '-'),
+      CashEntryType.transfer => (
+        Theme.of(context).colorScheme.primary,
+        'Chuyển ví',
+        '⇄ ',
+      ),
+    };
     final catColor = context.categoryColor(entry.category);
-    final prefix = isIncome ? '+' : '-';
     final textTheme = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
     final isLight = Theme.of(context).brightness == Brightness.light;
@@ -304,7 +308,9 @@ class _TransactionDetailSheetState extends State<TransactionDetailSheet> {
                               child: _DetailRow(
                                 icon: AppColors.walletIcon(entry.walletName),
                                 label: 'Ví / Tài khoản',
-                                value: entry.walletName,
+                                value: entry.toWalletName == null
+                                    ? entry.walletName
+                                    : '${entry.walletName} → ${entry.toWalletName}',
                               ),
                             ),
                             const Divider(),

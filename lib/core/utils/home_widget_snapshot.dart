@@ -103,14 +103,14 @@ class HomeWidgetSnapshot {
         todayCnt++;
         if (e.type == CashEntryType.expense) {
           todayExp += e.amount;
-        } else {
+        } else if (e.type == CashEntryType.income) {
           todayInc += e.amount;
         }
       }
       if (isSameMonth) {
         if (e.type == CashEntryType.expense) {
           monthExp += e.amount;
-        } else {
+        } else if (e.type == CashEntryType.income) {
           monthInc += e.amount;
         }
       }

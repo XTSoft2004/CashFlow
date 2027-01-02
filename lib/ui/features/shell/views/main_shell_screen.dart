@@ -1,13 +1,16 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:cash_flow/app/di/app_dependencies.dart';
+import 'package:cash_flow/core/result/result.dart';
 import 'package:cash_flow/core/theme/app_colors.dart';
 import 'package:cash_flow/core/theme/app_tokens.dart';
 import 'package:cash_flow/core/utils/currency_formatter.dart';
 import 'package:cash_flow/core/utils/natural_transaction_parser.dart';
+import 'package:cash_flow/data/services/app_update_service.dart';
 import 'package:cash_flow/data/services/bank_notification_bridge.dart';
 import 'package:cash_flow/domain/models/cash_entry.dart';
 import 'package:cash_flow/ui/components/atoms/app_gap.dart';
@@ -20,6 +23,7 @@ import 'package:cash_flow/ui/features/auto_sync/views/vietqr_scanner_screen.dart
 import 'package:cash_flow/ui/features/dashboard/views/dashboard_screen.dart';
 import 'package:cash_flow/ui/features/onboarding/views/splash_screen.dart';
 import 'package:cash_flow/ui/features/settings/views/settings_wallets_screen.dart';
+import 'package:cash_flow/ui/features/settings/views/widgets/app_update_dialog.dart';
 import 'package:cash_flow/ui/features/shell/views/widgets/cashflow_bottom_nav.dart';
 import 'package:cash_flow/ui/features/debt/views/debt_book_screen.dart';
 import 'package:cash_flow/ui/features/debt/views/debt_detail_sheet.dart';
@@ -63,6 +67,7 @@ class _MainShellScreenState extends State<MainShellScreen>
   /// A tapped debt reminder, kept until the lock screen has had its say.
   bool _debtsRequested = false;
   bool _privacyLoaded = false;
+  bool _checkedAppUpdate = false;
   DateTime? _backgroundedAt;
   ({OcMotion motion, String message})? _queuedReaction;
 
@@ -182,6 +187,31 @@ class _MainShellScreenState extends State<MainShellScreen>
         );
     if (!earned || !mounted) return;
     _react(OcMotion.celebrate, 'Tháng trước bạn giữ đúng hạn mức!');
+  }
+
+  Future<void> _maybeCheckForAppUpdate() async {
+    // Skip auto-popup in debug builds; CI computes patch versions dynamically,
+    // so local pubspec.yaml lags behind GitHub releases. Manual check in Settings still works.
+    if (_checkedAppUpdate || _isWidgetTest || kDebugMode) return;
+    _checkedAppUpdate = true;
+
+    final result = await widget.dependencies.appUpdateService.checkForUpdate();
+    if (!mounted) return;
+    if (result case Ok<UpdateCheckResult, Exception>(:final value)) {
+      if (!value.hasUpdate || value.latestRelease == null) return;
+      // Wait briefly if biometric lock is currently active.
+      while (mounted && (_showSplash || _locked)) {
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+      }
+      if (!mounted) return;
+      await AppUpdateDialog.show(
+        context,
+        currentInfo: value.currentInfo,
+        release: value.latestRelease!,
+        updateService: widget.dependencies.appUpdateService,
+        backupService: widget.dependencies.databaseBackupService,
+      );
+    }
   }
 
   Future<void> _authenticateBiometric() async {
@@ -695,6 +725,8 @@ class _MainShellScreenState extends State<MainShellScreen>
       templateService: widget.dependencies.templateService,
       debtViewModel: widget.dependencies.debtViewModel,
       onOpenDebts: _openDebts,
+      appUpdateService: widget.dependencies.appUpdateService,
+      databaseBackupService: widget.dependencies.databaseBackupService,
     ),
   ];
 
@@ -709,6 +741,7 @@ class _MainShellScreenState extends State<MainShellScreen>
           if (mounted) {
             setState(() => _showSplash = false);
             _flushReaction();
+            unawaited(_maybeCheckForAppUpdate());
           }
         },
       );
@@ -729,10 +762,7 @@ class _MainShellScreenState extends State<MainShellScreen>
             sizing: StackFit.expand,
             children: [
               for (var i = 0; i < _pages.length; i++)
-                if (_visitedTabs.contains(i))
-                  TickerMode(enabled: i == _selectedIndex, child: _pages[i])
-                else
-                  const SizedBox.shrink(),
+                _visitedTabs.contains(i) ? _pages[i] : const SizedBox.shrink(),
             ],
           );
           if (constraints.maxWidth > 760) {

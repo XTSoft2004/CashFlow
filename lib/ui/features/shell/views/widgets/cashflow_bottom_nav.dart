@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:cash_flow/core/theme/app_colors.dart';
 import 'package:cash_flow/core/theme/app_tokens.dart';
@@ -48,7 +49,10 @@ class CashFlowBottomNav extends StatelessWidget {
           child: _NavTab(
             item: item,
             selected: index == selectedIndex,
-            onTap: () => onSelect(index),
+            onTap: () {
+              HapticFeedback.selectionClick();
+              onSelect(index);
+            },
           ),
         ),
     ];

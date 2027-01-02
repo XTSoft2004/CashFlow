@@ -5,10 +5,14 @@ import 'package:local_auth/local_auth.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
+import 'package:cash_flow/core/result/result.dart';
 import 'package:cash_flow/core/theme/app_colors.dart';
 import 'package:cash_flow/core/theme/app_tokens.dart';
 import 'package:cash_flow/core/utils/currency_formatter.dart';
+import 'package:cash_flow/data/services/app_update_service.dart';
+import 'package:cash_flow/data/services/database_backup_service.dart';
 import 'package:cash_flow/data/services/template_service.dart';
+import 'package:cash_flow/ui/features/settings/views/settings_debug_log_screen.dart';
 import 'package:cash_flow/domain/repositories/category_tag_repository.dart';
 import 'package:cash_flow/ui/components/atoms/app_gap.dart';
 import 'package:cash_flow/ui/components/atoms/app_progress_bar.dart';
@@ -28,6 +32,7 @@ import 'package:cash_flow/ui/features/settings/views/widgets/wallet_balance_dial
 import 'package:cash_flow/ui/components/atoms/oc_mascot.dart';
 import 'package:cash_flow/ui/components/atoms/oc_motion.dart';
 import 'package:cash_flow/ui/components/molecules/confirm_dialog.dart';
+import 'package:cash_flow/ui/features/settings/views/widgets/app_update_dialog.dart';
 
 class SettingsWalletsScreen extends StatefulWidget {
   const SettingsWalletsScreen({
@@ -39,6 +44,8 @@ class SettingsWalletsScreen extends StatefulWidget {
     this.templateService,
     this.debtViewModel,
     this.onOpenDebts,
+    this.appUpdateService,
+    this.databaseBackupService,
   });
 
   final SettingsViewModel viewModel;
@@ -48,6 +55,8 @@ class SettingsWalletsScreen extends StatefulWidget {
   final TemplateService? templateService;
   final DebtViewModel? debtViewModel;
   final VoidCallback? onOpenDebts;
+  final AppUpdateService? appUpdateService;
+  final DatabaseBackupService? databaseBackupService;
 
   @override
   State<SettingsWalletsScreen> createState() => _SettingsWalletsScreenState();
@@ -55,6 +64,8 @@ class SettingsWalletsScreen extends StatefulWidget {
 
 class _SettingsWalletsScreenState extends State<SettingsWalletsScreen> {
   static final Listenable _noopListenable = ChangeNotifier();
+  String _appVersionLabel = '1.0.0';
+  bool _checkingUpdate = false;
 
   @override
   void initState() {
@@ -62,24 +73,273 @@ class _SettingsWalletsScreenState extends State<SettingsWalletsScreen> {
     Future.microtask(() async {
       await widget.viewModel.load();
       await widget.analyticsViewModel?.load();
+      if (widget.appUpdateService != null) {
+        final info = await widget.appUpdateService!.getCurrentAppInfo();
+        if (mounted) {
+          setState(() => _appVersionLabel = info.version.semanticLabel);
+        }
+      }
     });
+  }
+
+  Future<void> _checkForUpdatesManually() async {
+    final updateService = widget.appUpdateService;
+    if (updateService == null || _checkingUpdate) return;
+    setState(() => _checkingUpdate = true);
+    try {
+      final result = await updateService.checkForUpdate(ignoreSkipped: true);
+      if (!mounted) return;
+      switch (result) {
+        case Ok(:final value):
+          if (value.hasUpdate && value.latestRelease != null) {
+            await AppUpdateDialog.show(
+              context,
+              currentInfo: value.currentInfo,
+              release: value.latestRelease!,
+              updateService: updateService,
+              backupService: widget.databaseBackupService,
+            );
+          } else {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  'Bạn đang dùng phiên bản mới nhất ($_appVersionLabel).',
+                ),
+              ),
+            );
+          }
+        case Err(:final error):
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(error.toString())),
+          );
+      }
+    } finally {
+      if (mounted) setState(() => _checkingUpdate = false);
+    }
+  }
+
+  /// Loans have their own view model, which also resets their reminders.
+  Future<void> _reloadAfterRestore() async {
+    await widget.viewModel.load();
+    await widget.debtViewModel?.load();
+  }
+
+  Future<void> _showBackupRestoreDialog() async {
+    final backupService = widget.databaseBackupService;
+    if (backupService == null) return;
+
+    var backups = await backupService.listBackups();
+    if (!mounted) return;
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogCtx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          final jsonBackups = backups.where((b) => b.isJson).toList();
+          return AlertDialog(
+            title: const Text('Sao lưu & Khôi phục dữ liệu'),
+            content: SizedBox(
+              width: double.maxFinite,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Ứng dụng tự động tạo bản sao lưu trước mỗi lần cập nhật (đồng thời lưu thêm tại Download/CashFlow_Backups). Bạn cũng có thể xuất hoặc khôi phục thủ công tại đây.',
+                    style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
+                          color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+                        ),
+                  ),
+                  const AppGap.sm(),
+                  if (jsonBackups.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: AppSpacing.md),
+                      child: Text('Chưa có bản sao lưu nào.'),
+                    )
+                  else
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxHeight: 240),
+                      child: ListView.separated(
+                        shrinkWrap: true,
+                        itemCount: jsonBackups.length,
+                        separatorBuilder: (_, _) => const Divider(height: 1),
+                        itemBuilder: (_, index) {
+                          final item = jsonBackups[index];
+                          final dt = item.createdAt.toLocal();
+                          final dateLabel =
+                              '${dt.day.toString().padLeft(2, '0')}/${dt.month.toString().padLeft(2, '0')}/${dt.year} ${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
+                          final sizeKb = (item.sizeBytes / 1024).toStringAsFixed(1);
+                          return ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            dense: true,
+                            title: Text(
+                              item.appVersion != null
+                                  ? 'v${item.appVersion} · ${item.entryCount ?? 0} giao dịch'
+                                  : item.fileName,
+                            ),
+                            subtitle: Text('$dateLabel · $sizeKb KB'),
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                IconButton(
+                                  tooltip: 'Lưu bản sao lưu ra máy',
+                                  icon: const Icon(LucideIcons.download, size: 18),
+                                  onPressed: () async {
+                                    final exportRes = await backupService
+                                        .exportBackupToDevice(item.filePath);
+                                    if (!ctx.mounted) return;
+                                    switch (exportRes) {
+                                      case Ok(:final value):
+                                        if (value && mounted) {
+                                          ScaffoldMessenger.of(context)
+                                              .showSnackBar(
+                                            const SnackBar(
+                                              content: Text(
+                                                'Đã lưu tệp sao lưu ra máy.',
+                                              ),
+                                            ),
+                                          );
+                                        }
+                                      case Err(:final error):
+                                        if (mounted) {
+                                          ScaffoldMessenger.of(context)
+                                              .showSnackBar(
+                                            SnackBar(
+                                              content: Text(error.toString()),
+                                            ),
+                                          );
+                                        }
+                                    }
+                                  },
+                                ),
+                                TextButton(
+                                  onPressed: () async {
+                                    final res = await backupService
+                                        .restoreFromJsonBackup(item.filePath);
+                                    if (!ctx.mounted) return;
+                                    switch (res) {
+                                      case Ok(:final value):
+                                        await _reloadAfterRestore();
+                                        if (!ctx.mounted) return;
+                                        Navigator.of(ctx).pop();
+                                        if (mounted) {
+                                          ScaffoldMessenger.of(context)
+                                              .showSnackBar(
+                                            SnackBar(
+                                              content: Text(
+                                                'Đã khôi phục $value giao dịch từ bản sao lưu.',
+                                              ),
+                                            ),
+                                          );
+                                        }
+                                      case Err(:final error):
+                                        if (mounted) {
+                                          ScaffoldMessenger.of(context)
+                                              .showSnackBar(
+                                            SnackBar(
+                                              content: Text(error.toString()),
+                                            ),
+                                          );
+                                        }
+                                    }
+                                  },
+                                  child: const Text('Khôi phục'),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('Đóng'),
+              ),
+              OutlinedButton(
+                onPressed: () async {
+                  final res =
+                      await backupService.importAndRestoreFromDevice();
+                  if (!ctx.mounted) return;
+                  switch (res) {
+                    case Ok(:final value):
+                      if (value == null) return;
+                      await _reloadAfterRestore();
+                      if (!ctx.mounted) return;
+                      Navigator.of(ctx).pop();
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              'Đã khôi phục $value giao dịch từ bản sao lưu.',
+                            ),
+                          ),
+                        );
+                      }
+                    case Err(:final error):
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text(error.toString())),
+                        );
+                      }
+                  }
+                },
+                child: const Text('Chọn từ máy'),
+              ),
+              FilledButton(
+                onPressed: () async {
+                  final res = await backupService.createPreUpdateBackup(
+                    appVersion: _appVersionLabel,
+                  );
+                  if (!ctx.mounted) return;
+                  switch (res) {
+                    case Ok(:final value):
+                      backups = await backupService.listBackups();
+                      if (ctx.mounted) setDialogState(() {});
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              'Đã tạo bản sao lưu (${value.entryCount} giao dịch).',
+                            ),
+                          ),
+                        );
+                      }
+                    case Err(:final error):
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text(error.toString())),
+                        );
+                      }
+                  }
+                },
+                child: const Text('Sao lưu ngay'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
   }
 
   Future<void> _confirmClearAllTransactions(int count) async {
     final confirmed = await showConfirmDialog(
       context,
-      title: 'Xoá toàn bộ giao dịch?',
+      title: 'Xóa toàn bộ giao dịch?',
       message:
-          'Hành động này sẽ xoá vĩnh viễn $count giao dịch và đặt số dư các ví về 0 đ. Sổ vay nợ vẫn giữ nguyên. Không thể hoàn tác.',
-      confirmLabel: 'Xoá tất cả',
-      cancelLabel: 'Huỷ',
+          'Hành động này sẽ xóa vĩnh viễn $count giao dịch và đặt số dư các ví về 0 đ. Sổ vay nợ vẫn giữ nguyên. Không thể hoàn tác.',
+      confirmLabel: 'Xóa tất cả',
+      cancelLabel: 'Hủy',
       pose: OcPose.deleteAll,
     );
     if (!confirmed || !mounted) return;
     final deleted = await widget.viewModel.clearAllTransactions();
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Đã xoá $deleted giao dịch.')),
+      SnackBar(content: Text('Đã xóa $deleted giao dịch.')),
     );
   }
 
@@ -122,7 +382,7 @@ class _SettingsWalletsScreenState extends State<SettingsWalletsScreen> {
         if (!mounted) return;
         if (saved == true) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Đã lưu file CSV thành công.')),
+            SnackBar(content: Text('Đã lưu tệp $fileName thành công.')),
           );
         }
         return;
@@ -542,7 +802,7 @@ class _SettingsWalletsScreenState extends State<SettingsWalletsScreen> {
                   _SettingsNavTile(
                     icon: LucideIcons.upload,
                     title: 'Nhập dữ liệu CSV',
-                    subtitle: 'Khôi phục mọi thứ có trong file đã xuất',
+                    subtitle: 'Khôi phục mọi thứ có trong tệp đã xuất',
                     onTap: _showCsvImportDialog,
                   ),
                   const Divider(),
@@ -553,13 +813,45 @@ class _SettingsWalletsScreenState extends State<SettingsWalletsScreen> {
                         '${state.entries.length} giao dịch, kèm chuyển khoản, vay nợ, số dư & ảnh',
                     onTap: () => _exportCsvToFile(state.exportCsv()),
                   ),
+                  if (widget.databaseBackupService != null) ...[
+                    const Divider(),
+                    _SettingsNavTile(
+                      icon: LucideIcons.shieldCheck,
+                      title: 'Sao lưu & Khôi phục',
+                      subtitle:
+                          'Tự động sao lưu dữ liệu trước khi cập nhật',
+                      onTap: _showBackupRestoreDialog,
+                    ),
+                  ],
+                  if (widget.appUpdateService != null) ...[
+                    const Divider(),
+                    _SettingsNavTile(
+                      icon: LucideIcons.refreshCw,
+                      title: 'Kiểm tra cập nhật',
+                      subtitle: _checkingUpdate
+                          ? 'Đang kiểm tra phiên bản mới từ GitHub...'
+                          : 'Phiên bản hiện tại: $_appVersionLabel',
+                      onTap: _checkingUpdate ? null : _checkForUpdatesManually,
+                    ),
+                  ],
+                  const Divider(),
+                  _SettingsNavTile(
+                    icon: LucideIcons.terminal,
+                    title: 'Debug Log',
+                    subtitle: 'Xem nhật ký lỗi & sự kiện hệ thống',
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const SettingsDebugLogScreen(),
+                      ),
+                    ),
+                  ),
                   const Divider(),
                   _SettingsNavTile(
                     icon: LucideIcons.trash2,
-                    title: 'Xoá toàn bộ giao dịch',
+                    title: 'Xóa toàn bộ giao dịch',
                     subtitle: state.entries.isEmpty
                         ? 'Hiện chưa có giao dịch nào'
-                        : 'Xoá vĩnh viễn ${state.entries.length} giao dịch đã lưu',
+                        : 'Xóa vĩnh viễn ${state.entries.length} giao dịch đã lưu',
                     tintColor: AppColors.expenseFor(context),
                     onTap: state.entries.isEmpty
                         ? null
@@ -587,7 +879,7 @@ class _SettingsWalletsScreenState extends State<SettingsWalletsScreen> {
                               ?.copyWith(fontWeight: FontWeight.w700),
                         ),
                         Text(
-                          'Quản lý thu chi cá nhân',
+                          'Quản lý thu chi cá nhân · Phiên bản $_appVersionLabel',
                           style: Theme.of(context).textTheme.bodySmall
                               ?.copyWith(
                                 color: Theme.of(context)
@@ -821,7 +1113,7 @@ class _CsvImportDialogState extends State<_CsvImportDialog> {
       _isReadingFile = true;
       _current = 0;
       _total = 0;
-      _statusText = 'Đang chọn và đọc file backup...';
+      _statusText = 'Đang chọn và đọc tệp sao lưu...';
       _errorText = null;
     });
 
@@ -855,7 +1147,7 @@ class _CsvImportDialogState extends State<_CsvImportDialog> {
       setState(() {
         _isWorking = false;
         _statusText = null;
-        _errorText = 'Không đọc được dữ liệu hợp lệ nào từ file đã chọn.';
+        _errorText = 'Không đọc được dữ liệu hợp lệ nào từ tệp đã chọn.';
       });
       return;
     }
@@ -900,7 +1192,7 @@ class _CsvImportDialogState extends State<_CsvImportDialog> {
           const AppGap.xs(),
           if (!_isWorking && _statusText == null)
             Text(
-              'Chọn file backup .csv đã xuất trước đó để khôi phục giao dịch, chuyển khoản, sổ vay nợ, số dư đã chỉnh, vị trí và ảnh.',
+              'Chọn tệp sao lưu .csv đã xuất trước đó để khôi phục giao dịch, chuyển khoản, sổ vay nợ, số dư đã chỉnh, vị trí và ảnh.',
               style: textTheme.bodySmall?.copyWith(
                 color: scheme.onSurfaceVariant,
               ),
@@ -958,7 +1250,7 @@ class _CsvImportDialogState extends State<_CsvImportDialog> {
           ),
         if (!_isWorking && _statusText == null)
           AppDialogAction(
-            label: 'Chọn file backup',
+            label: 'Chọn tệp sao lưu',
             isPrimary: true,
             onPressed: _pickAndImport,
           ),

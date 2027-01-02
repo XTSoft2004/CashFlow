@@ -136,8 +136,8 @@ class _TransactionsMapScreenState extends State<TransactionsMapScreen> {
                     latitude: entry.latitude!,
                     longitude: entry.longitude!,
                     title: entry.title,
-                    snippet: '${isIncome ? '+' : '-'}$compact',
-                    signedAmount: isIncome ? entry.amount : -entry.amount,
+                    snippet: '${_sign(entry)}$compact',
+                    signedAmount: entry.signedAmount,
                     photoPath: entry.photoPaths.isNotEmpty
                         ? entry.photoPaths.first
                         : null,
@@ -241,9 +241,11 @@ class _GeoEntryCard extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     final isLight = Theme.of(context).brightness == Brightness.light;
-    final isIncome = entry.type == CashEntryType.income;
-    final amountColor =
-        isIncome ? AppColors.incomeFor(context) : AppColors.expenseFor(context);
+    final amountColor = switch (entry.type) {
+      CashEntryType.income => AppColors.incomeFor(context),
+      CashEntryType.expense => AppColors.expenseFor(context),
+      CashEntryType.transfer => scheme.primary,
+    };
     final photoPath = entry.photoPaths.isNotEmpty ? entry.photoPaths.first : null;
     final hasRealPhoto = photoPath != null &&
         !kIsWeb &&
@@ -300,7 +302,7 @@ class _GeoEntryCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      '${isIncome ? '+' : '-'}${CurrencyFormatter.formatVnd(entry.amount)}',
+                      '${_sign(entry)}${CurrencyFormatter.formatVnd(entry.amount)}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: textTheme.labelMedium?.copyWith(
@@ -340,3 +342,9 @@ class _GeoEntryCard extends StatelessWidget {
     );
   }
 }
+
+String _sign(CashEntry entry) => switch (entry.type) {
+  CashEntryType.income => '+',
+  CashEntryType.expense => '-',
+  CashEntryType.transfer => '⇄ ',
+};

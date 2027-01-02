@@ -79,8 +79,10 @@ void main() {
       path,
       options: OpenDatabaseOptions(
         version: 3,
-        onCreate: (db, _) =>
-            db.execute('CREATE TABLE app_settings (key TEXT, value TEXT)'),
+        onCreate: (db, _) async {
+          await db.execute('CREATE TABLE cash_entries (id TEXT PRIMARY KEY)');
+          await db.execute('CREATE TABLE app_settings (key TEXT, value TEXT)');
+        },
       ),
     );
     await old.insert('app_settings', {'key': 'kept', 'value': 'yes'});

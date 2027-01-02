@@ -25,10 +25,10 @@ typedef BackupData = ({
 /// `signed_amount`, which keeps a spreadsheet sum of it true.
 abstract final class CashEntryCsv {
   static const _header =
-      'id,title,amount,signed_amount,type,category,wallet,tags,'
+      'id,title,amount,signed_amount,type,category,wallet,to_wallet,tags,'
       'occurred_at,location_name,latitude,longitude,maps_url,'
       'photo_count,photo_paths,photos_base64,source,is_pending,note,'
-      'to_wallet,person,due_date,debt_id';
+      'person,due_date,debt_id';
 
   static const _transfer = 'transfer';
   static const _payment = 'debt_payment';
@@ -59,6 +59,7 @@ abstract final class CashEntryCsv {
         e.type.name,
         e.category,
         e.walletName,
+        e.toWalletName ?? '',
         e.tags.join(';'),
         e.occurredAt.toIso8601String(),
         e.locationName ?? '',
@@ -71,7 +72,6 @@ abstract final class CashEntryCsv {
         e.source.name,
         e.isPending.toString(),
         e.note ?? '',
-        '',
         '',
         '',
         '',
@@ -173,6 +173,8 @@ abstract final class CashEntryCsv {
           direction == null) {
         return false;
       }
+      // A transfer saved as a transaction has a title and stays one.
+      if (type == _transfer && text('title') != null) return false;
       final amount = int.tryParse(text('amount') ?? '');
       final wallet = text('wallet');
       if (amount == null) return true;
@@ -289,6 +291,7 @@ abstract final class CashEntryCsv {
       }
 
       final note = cell(row, 'note');
+      final toWallet = cell(row, 'to_wallet').trim();
       result.add(
         CashEntry(
           id: id,
@@ -303,6 +306,7 @@ abstract final class CashEntryCsv {
           longitude: lng,
           locationName: locName.isEmpty ? null : locName,
           walletName: cell(row, 'wallet').trim().ifEmpty('Tiền mặt'),
+          toWalletName: toWallet.isEmpty ? null : toWallet,
           tags: tags,
           source: source,
           isPending: cell(row, 'is_pending').trim().toLowerCase() == 'true',

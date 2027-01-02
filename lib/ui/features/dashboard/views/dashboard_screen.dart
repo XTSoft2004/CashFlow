@@ -211,7 +211,11 @@ class _DashboardMapCard extends StatelessWidget {
         .toList();
 
     final markers = geoEntries.map((entry) {
-      final isIncome = entry.type == CashEntryType.income;
+      final sign = switch (entry.type) {
+        CashEntryType.income => '+',
+        CashEntryType.expense => '-',
+        CashEntryType.transfer => '⇄ ',
+      };
       return CashFlowMapMarker(
         id: entry.id,
         latitude: entry.latitude!,
@@ -219,7 +223,7 @@ class _DashboardMapCard extends StatelessWidget {
         title: entry.title,
         snippet: isAmountHidden
             ? null
-            : '${isIncome ? '+' : '-'}${CurrencyFormatter.formatCompactVnd(entry.amount)}',
+            : '$sign${CurrencyFormatter.formatCompactVnd(entry.amount)}',
         signedAmount: isAmountHidden ? null : entry.signedAmount,
         photoPath: entry.photoPaths.isNotEmpty ? entry.photoPaths.first : null,
         icon: context.categoryIcon(entry.category),

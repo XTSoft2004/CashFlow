@@ -329,6 +329,8 @@ class _Totals {
         income += entry.amount;
       case CashEntryType.expense:
         expense += entry.amount;
+      case CashEntryType.transfer:
+        break;
     }
   }
 }

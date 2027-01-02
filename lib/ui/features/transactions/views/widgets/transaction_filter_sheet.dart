@@ -375,6 +375,15 @@ class _TransactionFilterSheetState extends State<TransactionFilterSheet> {
                                   ),
                                 ),
                               ),
+                              _FilterPill(
+                                label: 'Chuyển ví',
+                                selected: _draft.type == CashEntryType.transfer,
+                                onTap: () => setState(
+                                  () => _draft = _draft.copyWith(
+                                    type: CashEntryType.transfer,
+                                  ),
+                                ),
+                              ),
                             ],
                           ),
                           const AppGap.xs(),

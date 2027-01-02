@@ -46,7 +46,7 @@ class DashboardState {
       if (entry.type == CashEntryType.income) {
         income += entry.amount;
         if (inMonth) monthIncome += entry.amount;
-      } else {
+      } else if (entry.type == CashEntryType.expense) {
         expense += entry.amount;
         if (inMonth) monthExpense += entry.amount;
       }
