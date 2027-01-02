@@ -4,9 +4,13 @@ import 'package:cash_flow/data/database/app_database.dart';
 import 'package:cash_flow/data/repositories/in_memory_budget_repository.dart';
 import 'package:cash_flow/data/repositories/in_memory_cash_entry_repository.dart';
 import 'package:cash_flow/data/repositories/in_memory_category_tag_repository.dart';
+import 'package:cash_flow/data/repositories/in_memory_debt_repository.dart';
+import 'package:cash_flow/data/repositories/in_memory_wallet_transfer_repository.dart';
 import 'package:cash_flow/data/repositories/sqlite_budget_repository.dart';
 import 'package:cash_flow/data/repositories/sqlite_cash_entry_repository.dart';
 import 'package:cash_flow/data/repositories/sqlite_category_tag_repository.dart';
+import 'package:cash_flow/data/repositories/sqlite_debt_repository.dart';
+import 'package:cash_flow/data/repositories/sqlite_wallet_transfer_repository.dart';
 import 'package:cash_flow/data/services/app_settings_storage.dart';
 import 'package:cash_flow/data/services/learned_category_service.dart';
 import 'package:cash_flow/data/services/local_cash_storage_service.dart';
@@ -14,9 +18,12 @@ import 'package:cash_flow/data/services/template_service.dart';
 import 'package:cash_flow/domain/repositories/budget_repository.dart';
 import 'package:cash_flow/domain/repositories/cash_entry_repository.dart';
 import 'package:cash_flow/domain/repositories/category_tag_repository.dart';
+import 'package:cash_flow/domain/repositories/debt_repository.dart';
+import 'package:cash_flow/domain/repositories/wallet_transfer_repository.dart';
 import 'package:cash_flow/ui/features/analytics/view_models/analytics_view_model.dart';
 import 'package:cash_flow/ui/features/auto_sync/view_models/auto_sync_view_model.dart';
 import 'package:cash_flow/ui/features/dashboard/view_models/dashboard_view_model.dart';
+import 'package:cash_flow/ui/features/debt/view_models/debt_view_model.dart';
 import 'package:cash_flow/ui/features/settings/view_models/settings_view_model.dart';
 import 'package:cash_flow/ui/features/transactions/view_models/transactions_view_model.dart';
 
@@ -31,6 +38,7 @@ class AppDependencies {
     required this.analyticsViewModel,
     required this.autoSyncViewModel,
     required this.settingsViewModel,
+    required this.debtViewModel,
     required this.learnedCategoryService,
     required this.templateService,
   });
@@ -44,6 +52,8 @@ class AppDependencies {
     late final CashEntryRepository repository;
     late final BudgetRepository budgetRepo;
     late final CategoryTagRepository categoryTagRepo;
+    late final WalletTransferRepository transferRepo;
+    late final DebtRepository debtRepo;
     AppSettingsStorage? settingsStorage;
 
     if (useInMemory) {
@@ -51,11 +61,15 @@ class AppDependencies {
       repository = InMemoryCashEntryRepository(storage: storage);
       budgetRepo = InMemoryBudgetRepository();
       categoryTagRepo = InMemoryCategoryTagRepository();
+      transferRepo = InMemoryWalletTransferRepository();
+      debtRepo = InMemoryDebtRepository();
     } else {
       final db = AppDatabase.instance;
       repository = SqliteCashEntryRepository(database: db);
       budgetRepo = SqliteBudgetRepository(database: db);
       categoryTagRepo = SqliteCategoryTagRepository(database: db);
+      transferRepo = SqliteWalletTransferRepository(database: db);
+      debtRepo = SqliteDebtRepository(database: db);
       settingsStorage = AppSettingsStorage(database: db);
     }
 
@@ -67,8 +81,16 @@ class AppDependencies {
     );
     final settingsViewModel = SettingsViewModel(
       repository: repository,
+      transferRepository: transferRepo,
+      debtRepository: debtRepo,
+      categoryTagRepository: categoryTagRepo,
       settingsStorage: settingsStorage,
     );
+    final debtViewModel = DebtViewModel(
+      repository: debtRepo,
+      hideAmounts: () => settingsViewModel.state.hideAmountInNotifications,
+    );
+    settingsViewModel.addListener(debtViewModel.onSettingsChanged);
 
     return AppDependencies(
       cashEntryRepository: repository,
@@ -83,6 +105,8 @@ class AppDependencies {
       ),
       transactionsViewModel: TransactionsViewModel(
         repository: repository,
+        transferRepository: transferRepo,
+        debtRepository: debtRepo,
         learnedCategoryService: learnedCategoryService,
       ),
       analyticsViewModel: AnalyticsViewModel(
@@ -97,8 +121,10 @@ class AppDependencies {
         emailAvailable: !useInMemory,
         hideAmountsInNotifications: () =>
             settingsViewModel.state.hideAmountInNotifications,
+        shouldSaveLocation: settingsViewModel.shouldSaveLocation,
       ),
       settingsViewModel: settingsViewModel,
+      debtViewModel: debtViewModel,
     );
   }
 
@@ -110,6 +136,7 @@ class AppDependencies {
   final AnalyticsViewModel analyticsViewModel;
   final AutoSyncViewModel autoSyncViewModel;
   final SettingsViewModel settingsViewModel;
+  final DebtViewModel debtViewModel;
   final LearnedCategoryService learnedCategoryService;
   final TemplateService templateService;
 
@@ -119,6 +146,7 @@ class AppDependencies {
     analyticsViewModel.dispose();
     autoSyncViewModel.dispose();
     settingsViewModel.dispose();
+    debtViewModel.dispose();
     templateService.dispose();
   }
 }

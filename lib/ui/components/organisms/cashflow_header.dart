@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:cash_flow/core/theme/app_colors.dart';
 import 'package:cash_flow/core/theme/app_tokens.dart';
 import 'package:cash_flow/ui/components/atoms/app_gap.dart';
+import 'package:cash_flow/ui/components/atoms/spiral_backdrop.dart';
 
-/// Editorial masthead header for all CashFlow screens.
+/// Indigo masthead with the shell print and a gold rule, shared by all screens.
 class CashFlowHeader extends StatelessWidget implements PreferredSizeWidget {
   const CashFlowHeader({
     super.key,
@@ -13,6 +15,7 @@ class CashFlowHeader extends StatelessWidget implements PreferredSizeWidget {
     this.showBrandMark = false,
     this.showBackButton = false,
     this.actions = const [],
+    this.showRule = true,
   });
 
   final String title;
@@ -21,31 +24,40 @@ class CashFlowHeader extends StatelessWidget implements PreferredSizeWidget {
   final bool showBackButton;
   final List<Widget> actions;
 
+  /// Off when an indigo hero continues directly below and draws its own rule.
+  final bool showRule;
+
   @override
-  Size get preferredSize => const Size.fromHeight(60);
+  Size get preferredSize =>
+      Size.fromHeight(_barHeight + (showRule ? AppStroke.rule : 0));
+
+  static const double _barHeight = 60;
+  static const brandAsset = 'assets/branding/cashflow_logo.png';
 
   @override
   Widget build(BuildContext context) {
-    final isLight = Theme.of(context).brightness == Brightness.light;
-    final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
-    final borderColor =
-        isLight ? AppColors.lightCardBorder : AppColors.darkCardBorder;
-    final bgColor = isLight ? AppColors.lightCanvas : AppColors.darkCanvas;
     final textScale = MediaQuery.textScalerOf(context).scale(1);
     final showSubtitle = subtitle != null && textScale <= 1.35;
 
-    return Container(
-      decoration: BoxDecoration(
-        color: bgColor,
-        border: Border(
-          bottom: BorderSide(color: borderColor.withValues(alpha: 0.6)),
-        ),
-      ),
-      child: SafeArea(
-        bottom: false,
-        child: SizedBox(
-          height: preferredSize.height,
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: SpiralBackdrop(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            border: showRule
+                ? const Border(
+                    bottom: BorderSide(
+                      color: AppColors.gold,
+                      width: AppStroke.rule,
+                    ),
+                  )
+                : null,
+          ),
+          child: SafeArea(
+            bottom: false,
+            child: SizedBox(
+              height: _barHeight,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
             child: Row(
@@ -59,27 +71,12 @@ class CashFlowHeader extends StatelessWidget implements PreferredSizeWidget {
                   const AppGap.sm(),
                 ],
                 if (showBrandMark) ...[
-                  Container(
-                    width: 36,
-                    height: 36,
-                    padding: const EdgeInsets.all(2),
-                    decoration: BoxDecoration(
-                      color: AppColors.lightCard,
-                      borderRadius: BorderRadius.circular(AppRadius.sm + 3),
-                      border: Border.all(color: borderColor),
-                    ),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(AppRadius.sm + 1),
-                      child: Image.asset(
-                        'assets/branding/cashflow_logo.png',
-                        fit: BoxFit.contain,
-                        errorBuilder: (_, _, _) => Icon(
-                          LucideIcons.bookMarked,
-                          size: 16,
-                          color: scheme.primary,
-                        ),
-                      ),
-                    ),
+                  Image.asset(
+                    brandAsset,
+                    width: 42,
+                    height: 42,
+                    filterQuality: FilterQuality.medium,
+                    excludeFromSemantics: true,
                   ),
                   const AppGap.sm(),
                 ],
@@ -88,16 +85,19 @@ class CashFlowHeader extends StatelessWidget implements PreferredSizeWidget {
                     mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: textTheme.titleLarge?.copyWith(
-                          color: scheme.onSurface,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -0.4,
-                          height: 1.15,
-                        ),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                            title,
+                            maxLines: 1,
+                            style: textTheme.titleLarge?.copyWith(
+                              color: AppColors.heroOnSurface,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: -0.4,
+                              height: 1.15,
+                            ),
+                          ),
                       ),
                       if (showSubtitle) ...[
                         const SizedBox(height: 2),
@@ -106,7 +106,7 @@ class CashFlowHeader extends StatelessWidget implements PreferredSizeWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: textTheme.labelSmall?.copyWith(
-                            color: scheme.onSurfaceVariant,
+                            color: AppColors.heroMuted,
                             fontWeight: FontWeight.w500,
                           ),
                         ),
@@ -130,12 +130,14 @@ class CashFlowHeader extends StatelessWidget implements PreferredSizeWidget {
             ),
           ),
         ),
+          ),
+        ),
       ),
     );
   }
 }
 
-/// Crisp hairline action button for [CashFlowHeader].
+/// Outlined action button for the indigo [CashFlowHeader].
 class CashFlowHeaderAction extends StatelessWidget {
   const CashFlowHeaderAction({
     super.key,
@@ -154,41 +156,35 @@ class CashFlowHeaderAction extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isLight = Theme.of(context).brightness == Brightness.light;
-    final scheme = Theme.of(context).colorScheme;
-    final bgColor = highlighted
-        ? scheme.primary
-        : (isLight ? AppColors.lightCard : AppColors.darkCard);
-    final fgColor = highlighted ? scheme.onPrimary : scheme.onSurface;
-    final borderColor = highlighted
-        ? scheme.primary
-        : (isLight ? AppColors.lightCardBorder : AppColors.darkCardBorder);
+    final radius = BorderRadius.circular(AppRadius.md);
 
     return Tooltip(
       message: tooltip,
       child: Material(
-        color: bgColor,
-        borderRadius: BorderRadius.circular(AppRadius.md),
+        color: highlighted ? AppColors.gold : AppColors.heroSurface,
+        borderRadius: radius,
         child: InkWell(
           onTap: onPressed,
-          borderRadius: BorderRadius.circular(AppRadius.md),
+          borderRadius: radius,
           child: Container(
-            width: 38,
-            height: 38,
+            width: 44,
+            height: 44,
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(AppRadius.md),
+              borderRadius: radius,
               border: Border.all(
-                color: highlighted
-                    ? borderColor
-                    : borderColor.withValues(alpha: 0.75),
+                color: highlighted ? AppColors.gold : AppColors.heroMuted,
+                width: AppStroke.carved,
               ),
-              boxShadow: highlighted ? null : AppShadows.subtle(isLight),
             ),
             child: Center(
               child: Badge(
                 isLabelVisible: badgeCount > 0,
                 label: Text('$badgeCount'),
-                child: Icon(icon, size: 18, color: fgColor),
+                child: Icon(
+                  icon,
+                  size: 19,
+                  color: highlighted ? AppColors.ink : AppColors.heroOnSurface,
+                ),
               ),
             ),
           ),

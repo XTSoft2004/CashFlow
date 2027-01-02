@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:cash_flow/core/theme/app_colors.dart';
 import 'package:cash_flow/core/theme/app_tokens.dart';
 
-/// Custom Editorial Ledger floating action button replacing stock Material FAB.
+/// Gold block floating action button with a hard ink edge.
 class AppFab extends StatelessWidget {
   const AppFab({
     super.key,
@@ -16,7 +17,6 @@ class AppFab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final isLight = Theme.of(context).brightness == Brightness.light;
 
     return Semantics(
@@ -25,10 +25,11 @@ class AppFab extends StatelessWidget {
       child: Container(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(AppRadius.lg),
+          border: Border.all(color: AppColors.ink, width: AppStroke.carved),
           boxShadow: AppShadows.elevated(isLight),
         ),
         child: Material(
-          color: scheme.primary,
+          color: AppColors.gold,
           borderRadius: BorderRadius.circular(AppRadius.lg),
           child: InkWell(
             onTap: onPressed,
@@ -41,13 +42,13 @@ class AppFab extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(icon, size: 18, color: scheme.onPrimary),
+                  Icon(icon, size: 18, color: AppColors.ink),
                   const SizedBox(width: 6),
                   Text(
                     label,
                     style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                          color: scheme.onPrimary,
-                          fontWeight: FontWeight.w600,
+                          color: AppColors.ink,
+                          fontWeight: FontWeight.w700,
                         ),
                   ),
                 ],

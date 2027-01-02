@@ -2,8 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:cash_flow/core/theme/app_colors.dart';
 import 'package:cash_flow/core/theme/app_icon_catalog.dart';
 import 'package:cash_flow/core/theme/app_tokens.dart';
+import 'package:cash_flow/ui/components/category_style_scope.dart';
 
-/// Displays the bundled Fluent Color/Emoji PNG for [iconKey] or built-in [category],
+/// Displays the bundled woodblock icon for [iconKey] or built-in [category],
 /// falling back to [AppIconCatalog.iconFor] / [AppColors.categoryIcon].
 class CategoryAvatar extends StatelessWidget {
   const CategoryAvatar({
@@ -37,30 +38,31 @@ class CategoryAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final iconKey = this.iconKey ?? context.categoryIconKey(category);
     final asset = assetFor(category, iconKey: iconKey);
-    final catColor = color ?? AppColors.categoryColor(category);
-    final borderColor = AppColors.borderFor(context);
+    final catColor = color ?? context.categoryColor(category);
     final bgColor = AppColors.softSurfaceFor(context);
     final radius = BorderRadius.circular(
       size <= 28 ? AppRadius.sm : AppRadius.md,
     );
     final fallbackIcon = iconKey != null
-        ? AppIconCatalog.iconFor(iconKey!)
+        ? AppIconCatalog.iconFor(iconKey)
         : AppColors.categoryIcon(category);
 
     if (asset != null) {
       return Container(
         width: size,
         height: size,
-        padding: EdgeInsets.all(size <= 28 ? 3 : 6),
-        decoration: BoxDecoration(
-          color: bgColor,
-          borderRadius: radius,
-          border: Border.all(color: borderColor),
-        ),
+        padding: EdgeInsets.all(size * 0.1),
+        decoration: BoxDecoration(color: bgColor, borderRadius: radius),
         child: Image.asset(
           asset,
           fit: BoxFit.contain,
+          cacheHeight:
+              (size * MediaQuery.devicePixelRatioOf(context)).round().clamp(
+                24,
+                160,
+              ),
           errorBuilder: (_, _, _) => Icon(
             fallbackIcon,
             color: catColor,

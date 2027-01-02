@@ -167,7 +167,7 @@ object CashFlowWidgetUpdater {
         views.setTextViewText(R.id.widget_month_net, "$netPrefix${formatVnd(kotlin.math.abs(monthNet))}")
         views.setTextColor(
             R.id.widget_month_net,
-            Color.parseColor(if (monthNet >= 0) "#059669" else "#E11D48"),
+            Color.parseColor(if (monthNet >= 0) "#18764D" else "#C6351F"),
         )
         views.setTextViewText(R.id.widget_month_income, "+${formatVnd(monthInc)}")
         views.setTextViewText(R.id.widget_month_expense, "-${formatVnd(monthExp)}")
@@ -185,7 +185,7 @@ object CashFlowWidgetUpdater {
             views.setTextViewText(R.id.widget_month_status_value, "$rawPct%")
             views.setTextColor(
                 R.id.widget_month_status_value,
-                Color.parseColor(if (remaining >= 0) "#0B8765" else "#E11D48"),
+                Color.parseColor(if (remaining >= 0) "#1E2357" else "#C6351F"),
             )
             views.setProgressBar(R.id.widget_month_progress, 100, rawPct.coerceIn(0, 100), false)
         } else {
@@ -201,7 +201,7 @@ object CashFlowWidgetUpdater {
                 R.id.widget_month_status_value,
                 if (totalFlow > 0L) "Thu $incPct%" else "--",
             )
-            views.setTextColor(R.id.widget_month_status_value, Color.parseColor("#0B8765"))
+            views.setTextColor(R.id.widget_month_status_value, Color.parseColor("#1E2357"))
             views.setProgressBar(R.id.widget_month_progress, 100, incPct.coerceIn(0, 100), false)
         }
 
@@ -239,7 +239,7 @@ object CashFlowWidgetUpdater {
             views.setTextViewText(R.id.widget_budget_remaining, remainingText)
             views.setTextColor(
                 R.id.widget_budget_percent,
-                Color.parseColor(if (remaining >= 0) "#0B8765" else "#E11D48"),
+                Color.parseColor(if (remaining >= 0) "#1E2357" else "#C6351F"),
             )
         } else {
             views.setProgressBar(R.id.widget_budget_bar, 100, 0, false)
@@ -385,9 +385,9 @@ private class RecentTransactionsRemoteViewsFactory(
             R.id.widget_recent_item_amt,
             Color.parseColor(
                 when {
-                    isPending -> "#D97706"
-                    isIncome -> "#059669"
-                    else -> "#E11D48"
+                    isPending -> "#9A5B00"
+                    isIncome -> "#18764D"
+                    else -> "#C6351F"
                 },
             ),
         )
@@ -480,7 +480,7 @@ private class RecentTransactionsRemoteViewsFactory(
 
         if (totalCount > 3) {
             val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.parseColor("#0B8765")
+                color = Color.parseColor("#1E2357")
             }
             val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.WHITE

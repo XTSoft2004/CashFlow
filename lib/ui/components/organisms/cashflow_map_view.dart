@@ -116,36 +116,28 @@ class CashFlowMapView extends StatefulWidget {
 class _CashFlowMapViewState extends State<CashFlowMapView> {
   static const _libertyStyleUrl =
       'https://tiles.openfreemap.org/styles/liberty';
-  static final String _fallbackRasterStyleJson = jsonEncode({
+
+  /// Plain paper ground, so pins still show when the basemap cannot load.
+  static final String _blankStyleJson = jsonEncode({
     'version': 8,
-    'sources': {
-      'carto-voyager': {
-        'type': 'raster',
-        'tiles': [
-          'https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png',
-          'https://b.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png',
-          'https://c.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png',
-        ],
-        'tileSize': 256,
-        'attribution': '© OpenStreetMap · © CARTO',
-      },
-    },
+    'sources': <String, Object>{},
     'layers': [
       {
-        'id': 'carto-voyager-layer',
-        'type': 'raster',
-        'source': 'carto-voyager',
-        'minzoom': 0,
-        'maxzoom': 20,
+        'id': 'paper',
+        'type': 'background',
+        'paint': {'background-color': '#FFF1D6'},
       },
     ],
   });
+  static const _styleTimeout = Duration(seconds: 15);
 
   MapLibreMapController? _controller;
   bool _styleLoaded = false;
   bool _isDisposed = false;
   bool _hasInitializedCamera = false;
-  String? _resolvedStyle;
+  bool _basemapFailed = false;
+  Timer? _styleTimer;
+  AppLifecycleListener? _lifecycle;
   late double _currentZoom;
   LatLng? _userCityCenter;
   List<CashFlowMapMarker> _renderedMarkers = const [];
@@ -168,29 +160,30 @@ class _CashFlowMapViewState extends State<CashFlowMapView> {
         ? widget.cityWideZoom
         : (widget.markers.length <= 1 ? 16.5 : 12.5);
     if (!_isWidgetTest) {
-      _resolveMapStyle();
+      _lifecycle = AppLifecycleListener(onResume: _redraw);
+      _styleTimer = Timer(_styleTimeout, () {
+        if (_isDisposed || !mounted || _styleLoaded) return;
+        setState(() => _basemapFailed = true);
+      });
       if (widget.focusUserCity) {
         _resolveUserCityCenter();
       }
     }
   }
 
-  Future<void> _resolveMapStyle() async {
-    var chosen = _fallbackRasterStyleJson;
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 3);
+  /// The native map draws only when something changes, so it stays black after
+  /// a system dialog (speech input, a permission) covered the app. Moving the
+  /// camera one pixel and back makes it draw again.
+  Future<void> _redraw() async {
+    await Future<void>.delayed(AppDurations.normal);
     try {
-      final req = await client.headUrl(Uri.parse(_libertyStyleUrl));
-      final resp = await req.close().timeout(const Duration(seconds: 3));
-      if (resp.statusCode >= 200 && resp.statusCode < 300) {
-        chosen = _libertyStyleUrl;
+      for (final dx in const [1.0, -1.0]) {
+        if (_isDisposed || !mounted || !_styleLoaded) return;
+        await _controller?.moveCamera(CameraUpdate.scrollBy(dx, 0));
       }
     } catch (_) {
-      // Fall back to Carto Voyager raster style JSON when OpenFreeMap is slow/blocked.
-    } finally {
-      client.close(force: true);
+      // The native view may be gone already.
     }
-    if (_isDisposed || !mounted) return;
-    setState(() => _resolvedStyle = chosen);
   }
 
   Future<void> _resolveUserCityCenter() async {
@@ -239,7 +232,7 @@ class _CashFlowMapViewState extends State<CashFlowMapView> {
   }
 
   Future<Uint8List> _buildMarkerBytes(CashFlowMapMarker marker) async {
-    final fillColor = marker.color ?? const Color(0xFF1B4D3E);
+    final fillColor = marker.color ?? AppColors.ink;
     final label = marker.snippet?.trim() ?? '';
     final hasLabel = label.isNotEmpty;
 
@@ -261,7 +254,7 @@ class _CashFlowMapViewState extends State<CashFlowMapView> {
           style: TextStyle(
             fontSize: 30,
             fontWeight: FontWeight.w800,
-            color: marker.count > 1 ? fillColor : const Color(0xFF141A18),
+            color: marker.count > 1 ? fillColor : AppColors.ink,
             letterSpacing: -0.4,
           ),
         ),
@@ -688,6 +681,8 @@ class _CashFlowMapViewState extends State<CashFlowMapView> {
   @override
   void dispose() {
     _isDisposed = true;
+    _lifecycle?.dispose();
+    _styleTimer?.cancel();
     _controller?.onSymbolTapped.remove(_handleSymbolTap);
     super.dispose();
   }
@@ -702,51 +697,51 @@ class _CashFlowMapViewState extends State<CashFlowMapView> {
         Positioned.fill(
           child: _isWidgetTest
               ? _MapTestPlaceholder(markers: widget.markers)
-              : (_resolvedStyle == null
-                    ? ColoredBox(
-                        color: AppColors.softSurfaceFor(context),
-                        child: const Center(
-                          child: SizedBox(
-                            width: 22,
-                            height: 22,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          ),
-                        ),
-                      )
-                    : MapLibreMap(
-                        styleString: _resolvedStyle!,
-                        trackCameraPosition: true,
-                        initialCameraPosition: CameraPosition(
-                          target: _initialCenter,
-                          zoom: _currentZoom,
-                        ),
-                        minMaxZoomPreference: const MinMaxZoomPreference(
-                          3.0,
-                          19.0,
-                        ),
-                        compassEnabled: false,
-                        rotateGesturesEnabled: false,
-                        tiltGesturesEnabled: false,
-                        scrollGesturesEnabled: widget.interactive,
-                        zoomGesturesEnabled: widget.interactive,
-                        doubleClickZoomEnabled: widget.interactive,
-                        myLocationEnabled: widget.focusUserCity,
-                        attributionButtonPosition:
-                            AttributionButtonPosition.bottomRight,
-                        onMapCreated: (controller) {
-                          if (_isDisposed || !mounted) return;
-                          _controller = controller;
-                          controller.onSymbolTapped.add(_handleSymbolTap);
-                        },
-                        onCameraIdle: _handleCameraIdle,
-                        onStyleLoadedCallback: () {
-                          if (_isDisposed || !mounted) return;
-                          _styleLoaded = true;
-                          _renderedMarkers = const [];
-                          _syncMarkersAndCamera();
-                        },
-                      )),
+              : MapLibreMap(
+                  styleString: _basemapFailed
+                      ? _blankStyleJson
+                      : _libertyStyleUrl,
+                  trackCameraPosition: true,
+                  initialCameraPosition: CameraPosition(
+                    target: _initialCenter,
+                    zoom: _currentZoom,
+                  ),
+                  minMaxZoomPreference: const MinMaxZoomPreference(
+                    3.0,
+                    19.0,
+                  ),
+                  compassEnabled: false,
+                  rotateGesturesEnabled: false,
+                  tiltGesturesEnabled: false,
+                  scrollGesturesEnabled: widget.interactive,
+                  zoomGesturesEnabled: widget.interactive,
+                  doubleClickZoomEnabled: widget.interactive,
+                  myLocationEnabled: widget.focusUserCity,
+                  attributionButtonPosition:
+                      AttributionButtonPosition.bottomRight,
+                  onMapCreated: (controller) {
+                    if (_isDisposed || !mounted) return;
+                    _controller = controller;
+                    controller.onSymbolTapped.add(_handleSymbolTap);
+                  },
+                  onCameraIdle: _handleCameraIdle,
+                  onStyleLoadedCallback: () {
+                    if (_isDisposed || !mounted) return;
+                    setState(() => _styleLoaded = true);
+                    _styleTimer?.cancel();
+                    _renderedMarkers = const [];
+                    _syncMarkersAndCamera();
+                  },
+                ),
         ),
+        // The native view is black until its first style arrives.
+        if (!_isWidgetTest && !_styleLoaded)
+          const Positioned.fill(child: _MapLoadingCover()),
+        if (_basemapFailed)
+          const Align(
+            alignment: Alignment.bottomCenter,
+            child: _BasemapNotice(),
+          ),
         if (widget.overlayBadgeText != null)
           Positioned(
             left: AppSpacing.sm,
@@ -840,6 +835,44 @@ class _MapTestPlaceholder extends StatelessWidget {
                       ),
                     )
                     .toList(),
+        ),
+      ),
+    );
+  }
+}
+
+class _MapLoadingCover extends StatelessWidget {
+  const _MapLoadingCover();
+
+  @override
+  Widget build(BuildContext context) {
+    return ColoredBox(
+      color: AppColors.softSurfaceFor(context),
+      child: const Center(
+        child: SizedBox(
+          width: 22,
+          height: 22,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        ),
+      ),
+    );
+  }
+}
+
+class _BasemapNotice extends StatelessWidget {
+  const _BasemapNotice();
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Text(
+          'Chưa tải được nền bản đồ. Kiểm tra mạng rồi mở lại.',
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
         ),
       ),
     );

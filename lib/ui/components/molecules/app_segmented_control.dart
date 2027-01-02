@@ -14,7 +14,7 @@ class AppSegmentOption<T> {
   final IconData? icon;
 }
 
-/// Custom Editorial Ledger segmented control, overflow-safe at 320px / 2.0x.
+/// Segmented control, overflow-safe at 320px / 2.0x.
 class AppSegmentedControl<T> extends StatelessWidget {
   const AppSegmentedControl({
     super.key,
@@ -29,18 +29,14 @@ class AppSegmentedControl<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isLight = Theme.of(context).brightness == Brightness.light;
     final scheme = Theme.of(context).colorScheme;
-    final trackBg = AppColors.softSurfaceFor(context);
-    final activeBg = isLight ? AppColors.lightCard : AppColors.darkCard;
-    final borderColor = AppColors.borderFor(context);
 
     return Container(
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
-        color: trackBg,
+        color: scheme.surface,
         borderRadius: BorderRadius.circular(AppRadius.md),
-        border: Border.all(color: borderColor),
+        border: Border.all(color: AppColors.ink, width: AppStroke.carved),
       ),
       child: Row(
         children: options.map((opt) {
@@ -61,11 +57,8 @@ class AppSegmentedControl<T> extends StatelessWidget {
                     horizontal: AppSpacing.xs,
                   ),
                   decoration: BoxDecoration(
-                    color: isSelected ? activeBg : Colors.transparent,
+                    color: isSelected ? AppColors.gold : Colors.transparent,
                     borderRadius: BorderRadius.circular(AppRadius.sm + 2),
-                    border: Border.all(
-                      color: isSelected ? borderColor : Colors.transparent,
-                    ),
                   ),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
@@ -94,7 +87,7 @@ class AppSegmentedControl<T> extends StatelessWidget {
                                       ? scheme.primary
                                       : scheme.onSurfaceVariant,
                                   fontWeight: isSelected
-                                      ? FontWeight.w600
+                                      ? FontWeight.w700
                                       : FontWeight.w500,
                                 ),
                           ),

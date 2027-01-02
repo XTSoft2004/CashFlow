@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:cash_flow/data/database/app_database.dart';
@@ -7,12 +9,16 @@ class PersistedSettings {
     this.biometricLockEnabled = false,
     this.hideAmountOnLaunch = false,
     this.hideAmountInNotifications = true,
+    this.saveLocation = true,
+    this.walletAdjustments = const {},
     this.themeMode = ThemeMode.system,
   });
 
   final bool biometricLockEnabled;
   final bool hideAmountOnLaunch;
   final bool hideAmountInNotifications;
+  final bool saveLocation;
+  final Map<String, int> walletAdjustments;
   final ThemeMode themeMode;
 }
 
@@ -21,6 +27,20 @@ class AppSettingsStorage {
   AppSettingsStorage({required this._database});
 
   final AppDatabase _database;
+
+  static const walletAdjustmentsKey = 'walletAdjustments';
+
+  static Map<String, int> _decodeAdjustments(String? raw) {
+    if (raw == null) return const {};
+    try {
+      return (jsonDecode(raw) as Map<String, dynamic>).cast<String, int>();
+    } on FormatException {
+      return const {};
+    }
+  }
+
+  Future<void> saveWalletAdjustments(Map<String, int> adjustments) =>
+      save(walletAdjustmentsKey, jsonEncode(adjustments));
 
   Future<PersistedSettings> load() async {
     final db = await _database.database;
@@ -40,6 +60,8 @@ class AppSettingsStorage {
       biometricLockEnabled: map['biometricLockEnabled'] == 'true',
       hideAmountOnLaunch: map['hideAmountOnLaunch'] == 'true',
       hideAmountInNotifications: map['hideAmountInNotifications'] != 'false',
+      saveLocation: map['saveLocation'] != 'false',
+      walletAdjustments: _decodeAdjustments(map[walletAdjustmentsKey]),
       themeMode: themeMode,
     );
   }

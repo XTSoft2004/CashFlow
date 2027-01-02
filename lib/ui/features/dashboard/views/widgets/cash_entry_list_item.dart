@@ -14,6 +14,8 @@ import 'package:cash_flow/ui/components/atoms/app_gap.dart';
 import 'package:cash_flow/ui/components/atoms/category_avatar.dart';
 import 'package:cash_flow/ui/components/atoms/wallet_avatar.dart';
 import 'package:cash_flow/ui/components/molecules/confirm_dialog.dart';
+import 'package:cash_flow/ui/components/atoms/oc_motion.dart';
+import 'package:cash_flow/ui/components/organisms/oc_reaction.dart';
 
 /// Editorial Ledger transaction row: flat surface with subtle category mark,
 /// inline metadata (`Danh mục · Ví`), flush-right tabular amount, and swipe-to-delete.
@@ -340,7 +342,14 @@ class CashEntryListItem extends StatelessWidget {
         title: 'Xóa giao dịch?',
         message: 'Bạn có chắc muốn xóa giao dịch "${entry.title}" không?',
       ),
-      onDismissed: (_) => onDelete!(),
+      onDismissed: (_) {
+        OcReaction.show(
+          context,
+          OcMotion.delete,
+          message: 'Đã xóa giao dịch',
+        );
+        onDelete!();
+      },
       background: Container(
         alignment: Alignment.centerRight,
         padding: const EdgeInsets.only(right: AppSpacing.md),

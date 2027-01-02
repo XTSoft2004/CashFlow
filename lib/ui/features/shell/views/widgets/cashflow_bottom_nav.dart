@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:cash_flow/core/theme/app_colors.dart';
@@ -6,17 +8,15 @@ import 'package:cash_flow/core/theme/app_tokens.dart';
 class CashFlowNavItem {
   const CashFlowNavItem({
     required this.label,
-    required this.icon,
-    required this.selectedIcon,
+    required this.iconAsset,
   });
 
   final String label;
-  final IconData icon;
-  final IconData selectedIcon;
+  final String iconAsset;
 }
 
-/// Editorial Ledger bottom navigation bar with a prominent circular center
-/// action button between the left and right navigation tabs.
+/// Paper navigation bar with a carved top edge. The add action in the middle
+/// is Ốc's golden shell, which winds a little when pressed.
 class CashFlowBottomNav extends StatelessWidget {
   const CashFlowBottomNav({
     super.key,
@@ -33,113 +33,50 @@ class CashFlowBottomNav extends StatelessWidget {
   final VoidCallback? onCenterAdd;
   final String centerAddTooltip;
 
+  static const double _barHeight = 66;
+  static const double _shellSize = 62;
+
+  /// How far the shell's centre sits below the bar's top edge.
+  static const double _shellDrop = 19;
+
   @override
   Widget build(BuildContext context) {
-    final isLight = Theme.of(context).brightness == Brightness.light;
-    final scheme = Theme.of(context).colorScheme;
-    final bgColor = isLight ? AppColors.lightCard : AppColors.darkCard;
-    final borderColor = AppColors.borderFor(context);
     final mid = items.length ~/ 2;
-
-    Widget buildTab(int index) {
-      final item = items[index];
-      final isSelected = index == selectedIndex;
-      final activeColor = scheme.primary;
-      final inactiveColor = scheme.onSurfaceVariant;
-
-      return Expanded(
-        child: Semantics(
-          selected: isSelected,
-          button: true,
-          label: item.label,
-          child: InkWell(
+    final tabs = [
+      for (final (index, item) in items.indexed)
+        Expanded(
+          child: _NavTab(
+            item: item,
+            selected: index == selectedIndex,
             onTap: () => onSelect(index),
-            borderRadius: BorderRadius.circular(AppRadius.md),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                AnimatedContainer(
-                  duration: AppDurations.fast,
-                  curve: Curves.easeOutCubic,
-                  width: isSelected ? 24 : 0,
-                  height: 2,
-                  margin: const EdgeInsets.only(bottom: 5),
-                  decoration: BoxDecoration(
-                    color: isSelected ? activeColor : Colors.transparent,
-                    borderRadius: AppRadius.chip,
-                  ),
-                ),
-                AnimatedScale(
-                  scale: isSelected ? 1.12 : 1.0,
-                  duration: AppDurations.fast,
-                  curve: Curves.easeOutBack,
-                  child: Icon(
-                    isSelected ? item.selectedIcon : item.icon,
-                    size: 20,
-                    color: isSelected ? activeColor : inactiveColor,
-                  ),
-                ),
-                const SizedBox(height: 3),
-                Flexible(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.xxs,
-                    ),
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        item.label,
-                        maxLines: 1,
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: isSelected ? activeColor : inactiveColor,
-                          fontWeight: isSelected
-                              ? FontWeight.w600
-                              : FontWeight.w500,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
           ),
         ),
-      );
-    }
+    ];
 
-    return Container(
+    return DecoratedBox(
       decoration: BoxDecoration(
-        color: bgColor,
-        border: Border(
-          top: BorderSide(color: borderColor.withValues(alpha: 0.6)),
+        color: Theme.of(context).colorScheme.surface,
+        border: const Border(
+          top: BorderSide(color: AppColors.ink, width: AppStroke.bold),
         ),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.heroSurface.withValues(alpha: 0.06),
-            blurRadius: 14,
-            offset: const Offset(0, -4),
-          ),
-        ],
       ),
       child: SafeArea(
         top: false,
         child: SizedBox(
-          height: 62,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
-            child: Row(
-              children: [
-                for (var i = 0; i < mid; i++) buildTab(i),
-                if (onCenterAdd != null)
-                  _BounceCenterButton(
+          height: _barHeight,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ...tabs.take(mid),
+              if (onCenterAdd != null)
+                Expanded(
+                  child: _ShellAddButton(
                     tooltip: centerAddTooltip,
-                    bgColor: bgColor,
-                    borderColor: borderColor,
                     onTap: onCenterAdd!,
                   ),
-                for (var i = mid; i < items.length; i++) buildTab(i),
-              ],
-            ),
+                ),
+              ...tabs.skip(mid),
+            ],
           ),
         ),
       ),
@@ -147,86 +84,234 @@ class CashFlowBottomNav extends StatelessWidget {
   }
 }
 
-class _BounceCenterButton extends StatefulWidget {
-  const _BounceCenterButton({
-    required this.tooltip,
-    required this.bgColor,
-    required this.borderColor,
+/// A woodblock picture with its label. The current tab is in full colour under
+/// a gold marker hanging from the bar's edge; the others step back.
+class _NavTab extends StatelessWidget {
+  const _NavTab({
+    required this.item,
+    required this.selected,
     required this.onTap,
   });
 
-  final String tooltip;
-  final Color bgColor;
-  final Color borderColor;
+  static const double _iconSize = 32;
+  static const double _restingScale = 0.84;
+  static const double _restingOpacity = 0.55;
+
+  final CashFlowNavItem item;
+  final bool selected;
   final VoidCallback onTap;
 
   @override
-  State<_BounceCenterButton> createState() => _BounceCenterButtonState();
-}
-
-class _BounceCenterButtonState extends State<_BounceCenterButton> {
-  bool _pressed = false;
-
-  @override
   Widget build(BuildContext context) {
-    final isLight = Theme.of(context).brightness == Brightness.light;
     final scheme = Theme.of(context).colorScheme;
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : AppDurations.normal;
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 6),
-      child: Transform.translate(
-        offset: const Offset(0, -10),
-        child: Tooltip(
-          message: widget.tooltip,
-          excludeFromSemantics: true,
-          child: Semantics(
-            button: true,
-            label: widget.tooltip,
-            excludeSemantics: true,
-            onTap: widget.onTap,
-            child: AnimatedScale(
-              scale: _pressed ? 0.90 : 1.0,
-              duration: const Duration(milliseconds: 110),
+    return Semantics(
+      selected: selected,
+      button: true,
+      label: item.label,
+      excludeSemantics: true,
+      onTap: onTap,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Column(
+          children: [
+            const SizedBox(height: AppStroke.bold),
+            AnimatedContainer(
+              duration: duration,
               curve: Curves.easeOutCubic,
-              child: Container(
-                width: 52,
-                height: 52,
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [AppColors.seed, AppColors.heroSurfaceEnd],
-                  ),
-                  shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(
-                      color: scheme.primary.withValues(alpha: isLight ? 0.32 : 0.45),
-                      blurRadius: 14,
-                      offset: const Offset(0, 5),
-                    ),
-                  ],
+              width: selected ? 32 : 0,
+              height: 5,
+              decoration: const BoxDecoration(
+                color: AppColors.gold,
+                borderRadius: BorderRadius.vertical(
+                  bottom: Radius.circular(AppRadius.sm),
                 ),
-                child: Material(
-                  color: Colors.transparent,
-                  shape: const CircleBorder(),
-                  child: InkWell(
-                    onTapDown: (_) => setState(() => _pressed = true),
-                    onTapUp: (_) => setState(() => _pressed = false),
-                    onTapCancel: () => setState(() => _pressed = false),
-                    onTap: widget.onTap,
-                    customBorder: const CircleBorder(),
-                    child: Icon(
-                      LucideIcons.plus,
-                      size: 24,
-                      color: scheme.onPrimary,
+              ),
+            ),
+            const Spacer(),
+            AnimatedScale(
+              scale: selected ? 1 : _restingScale,
+              duration: duration,
+              curve: Curves.easeOutBack,
+              child: AnimatedOpacity(
+                opacity: selected ? 1 : _restingOpacity,
+                duration: duration,
+                child: Image.asset(
+                  item.iconAsset,
+                  width: _iconSize,
+                  height: _iconSize,
+                  filterQuality: FilterQuality.medium,
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxs),
+              child: SizedBox(
+                height: 18,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    item.label,
+                    maxLines: 1,
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: selected
+                          ? scheme.onSurface
+                          : scheme.onSurfaceVariant,
+                      letterSpacing: 0,
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
                     ),
                   ),
                 ),
               ),
             ),
+            const Spacer(),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ShellAddButton extends StatefulWidget {
+  const _ShellAddButton({required this.tooltip, required this.onTap});
+
+  final String tooltip;
+  final VoidCallback onTap;
+
+  @override
+  State<_ShellAddButton> createState() => _ShellAddButtonState();
+}
+
+class _ShellAddButtonState extends State<_ShellAddButton> {
+  double _turns = 0;
+  bool _pressed = false;
+
+  void _tap() {
+    setState(() => _turns += 1);
+    widget.onTap();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const size = CashFlowBottomNav._shellSize;
+    final still = MediaQuery.disableAnimationsOf(context);
+
+    return Tooltip(
+      message: widget.tooltip,
+      excludeFromSemantics: true,
+      child: Semantics(
+        button: true,
+        label: widget.tooltip,
+        excludeSemantics: true,
+        onTap: widget.onTap,
+        // The whole column is the target: the part of the shell above the bar
+        // cannot receive touches.
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: _tap,
+          onTapDown: (_) => setState(() => _pressed = true),
+          onTapUp: (_) => setState(() => _pressed = false),
+          onTapCancel: () => setState(() => _pressed = false),
+          child: Stack(
+            clipBehavior: Clip.none,
+            alignment: Alignment.topCenter,
+            children: [
+              Positioned(
+                top: CashFlowBottomNav._shellDrop - size / 2,
+                child: AnimatedScale(
+                  scale: _pressed ? 0.92 : 1,
+                  duration: AppDurations.fast,
+                  child: SizedBox.square(
+                    dimension: size,
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        AnimatedRotation(
+                          turns: _turns,
+                          duration: still
+                              ? Duration.zero
+                              : const Duration(milliseconds: 520),
+                          curve: Curves.easeOutCubic,
+                          child: const RepaintBoundary(
+                            child: CustomPaint(
+                              size: Size.square(size),
+                              painter: _ShellPainter(),
+                            ),
+                          ),
+                        ),
+                        const Icon(
+                          LucideIcons.plus,
+                          size: 22,
+                          color: AppColors.ink,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),
     );
   }
+}
+
+/// Golden shell seen from the side: carved rim, growth ridges, one spiral
+/// groove winding into the cream coin that holds the plus sign.
+class _ShellPainter extends CustomPainter {
+  const _ShellPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = size.center(Offset.zero);
+    final outer = size.width / 2 - 1.5;
+    final coin = outer * 0.5;
+    final stroke = Paint()
+      ..color = AppColors.ink
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.5
+      ..strokeCap = StrokeCap.round;
+
+    canvas.drawCircle(center, outer, Paint()..color = AppColors.gold);
+
+    final groove = Path();
+    const steps = 48;
+    for (var i = 0; i <= steps; i++) {
+      final t = i / steps;
+      final angle = -math.pi * 0.35 + t * math.pi * 2;
+      final radius = outer + (coin - outer) * t;
+      final point = center + Offset(math.cos(angle), math.sin(angle)) * radius;
+      i == 0
+          ? groove.moveTo(point.dx, point.dy)
+          : groove.lineTo(point.dx, point.dy);
+    }
+    canvas.drawPath(groove, stroke);
+
+    final ridge = Paint()
+      ..color = AppColors.ink
+      ..strokeWidth = 2
+      ..strokeCap = StrokeCap.round;
+    for (var i = 0; i < 5; i++) {
+      final angle = -math.pi * 0.2 + i * 0.32;
+      final direction = Offset(math.cos(angle), math.sin(angle));
+      canvas.drawLine(
+        center + direction * (outer - 1),
+        center + direction * (outer - 5),
+        ridge,
+      );
+    }
+
+    canvas
+      ..drawCircle(center, coin, Paint()..color = AppColors.cream)
+      ..drawCircle(center, coin, stroke)
+      ..drawCircle(center, outer, stroke);
+  }
+
+  @override
+  bool shouldRepaint(_ShellPainter oldDelegate) => false;
 }

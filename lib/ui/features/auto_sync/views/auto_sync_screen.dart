@@ -20,6 +20,9 @@ import 'package:cash_flow/ui/components/organisms/cashflow_header.dart';
 import 'package:cash_flow/ui/components/organisms/section_header.dart';
 import 'package:cash_flow/ui/features/auto_sync/view_models/auto_sync_view_model.dart';
 import 'package:cash_flow/ui/features/auto_sync/views/vietqr_scanner_screen.dart';
+import 'package:cash_flow/ui/components/atoms/oc_motion.dart';
+import 'package:cash_flow/ui/components/atoms/oc_mascot.dart';
+import 'package:cash_flow/ui/components/atoms/app_switch.dart';
 
 class AutoSyncScreen extends StatefulWidget {
   const AutoSyncScreen({super.key, required this.viewModel});
@@ -83,7 +86,7 @@ class _AutoSyncScreenState extends State<AutoSyncScreen> {
                   padding: const EdgeInsets.all(AppSpacing.sm),
                   child: Row(
                     children: [
-                      const Icon(Icons.info_outline),
+                      const Icon(LucideIcons.info),
                       const AppGap.xs(),
                       Expanded(child: Text(state.statusMessage!)),
                     ],
@@ -91,19 +94,32 @@ class _AutoSyncScreenState extends State<AutoSyncScreen> {
                 ),
                 const AppGap.sm(),
               ],
-              ListTile(
-                leading: const Icon(Icons.fact_check_outlined),
-                title: const Text('Duyệt giao dịch tự động'),
-                trailing: const Icon(Icons.chevron_right),
+              AppCard(
                 onTap: () => showModalBottomSheet<void>(
                   context: context,
                   isScrollControlled: true,
-                  showDragHandle: true,
+                  useSafeArea: true,
+                  showDragHandle: false,
                   builder: (_) =>
                       ImportReviewSheet(viewModel: widget.viewModel),
                 ),
+                child: const Row(
+                  children: [
+                    OcMascot(OcPose.autoSync, size: 88),
+                    AppGap.sm(),
+                    Expanded(
+                      child: _TitledText(
+                        title: 'Duyệt giao dịch tự động',
+                        subtitle:
+                            'Xem khoản Ốc nhặt được từ thông báo và email.',
+                      ),
+                    ),
+                    Icon(LucideIcons.chevronRight, size: 18),
+                  ],
+                ),
               ),
-              const SectionHeader(title: '1. Quét VietQR & Mở App Ngân hàng'),
+              const AppGap.lg(),
+              const SectionHeader(title: 'Quét VietQR & mở app ngân hàng'),
               const AppGap.xs(),
               AppCard(
                 child: Column(
@@ -148,7 +164,7 @@ class _AutoSyncScreenState extends State<AutoSyncScreen> {
                               _showPostTransferSaveSheet(context, parsed);
                             }
                           },
-                          icon: const Icon(Icons.qr_code_scanner),
+                          icon: const Icon(LucideIcons.scanQrCode),
                           label: const Text('Quét QR & Chuyển'),
                         ),
                         FilledButton.tonalIcon(
@@ -159,7 +175,7 @@ class _AutoSyncScreenState extends State<AutoSyncScreen> {
                               ),
                             ),
                           ),
-                          icon: const Icon(Icons.camera_alt_outlined),
+                          icon: const Icon(LucideIcons.camera),
                           label: const Text('Camera QR'),
                         ),
                       ],
@@ -171,22 +187,31 @@ class _AutoSyncScreenState extends State<AutoSyncScreen> {
               if (!kIsWeb &&
                   defaultTargetPlatform == TargetPlatform.android) ...[
                 const SectionHeader(
-                  title: '2. Bắt Thông báo Ngân hàng (Android)',
+                  title: 'Bắt thông báo ngân hàng',
                 ),
                 const AppGap.xs(),
                 AppCard(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: const Text('Đọc thông báo ngân hàng'),
-                        subtitle: const Text(
-                          'Phát hiện biến động trên thiết bị từ các ứng dụng ngân hàng đã liên kết.',
-                        ),
-                        value: state.notificationListenerEnabled,
-                        onChanged: widget.viewModel.toggleNotificationListener,
+                      Row(
+                        children: [
+                          const Expanded(
+                            child: _TitledText(
+                              title: 'Đọc thông báo ngân hàng',
+                              subtitle:
+                                  'Phát hiện biến động trên thiết bị từ các ứng dụng ngân hàng đã liên kết.',
+                            ),
+                          ),
+                          const AppGap.xs(),
+                          AppSwitch(
+                            value: state.notificationListenerEnabled,
+                            onChanged:
+                                widget.viewModel.toggleNotificationListener,
+                          ),
+                        ],
                       ),
+                      const AppGap.sm(),
                       Wrap(
                         spacing: AppSpacing.xs,
                         runSpacing: AppSpacing.xs,
@@ -210,7 +235,7 @@ class _AutoSyncScreenState extends State<AutoSyncScreen> {
                                   .openNotificationPermissionSettings();
                             },
                             icon: const Icon(
-                              Icons.settings_applications_outlined,
+                              LucideIcons.settings,
                               size: 16,
                             ),
                             label: Text(
@@ -223,7 +248,7 @@ class _AutoSyncScreenState extends State<AutoSyncScreen> {
                             tooltip: 'Làm mới trạng thái quyền',
                             onPressed:
                                 widget.viewModel.checkNotificationPermission,
-                            icon: const Icon(Icons.refresh_rounded, size: 18),
+                            icon: const Icon(LucideIcons.refreshCw, size: 18),
                           ),
                         ],
                       ),
@@ -232,7 +257,7 @@ class _AutoSyncScreenState extends State<AutoSyncScreen> {
                         TextButton.icon(
                           onPressed:
                               widget.viewModel.requestNotificationDelivery,
-                          icon: const Icon(Icons.notifications_active_outlined),
+                          icon: const Icon(LucideIcons.bellRing),
                           label: const Text(
                             'Cho phép CashFlow báo giao dịch mới',
                           ),
@@ -302,7 +327,7 @@ class _AutoSyncScreenState extends State<AutoSyncScreen> {
                       const AppGap.xs(),
                       OutlinedButton.icon(
                         onPressed: _showDetectionPreview,
-                        icon: const Icon(Icons.notifications_active_outlined),
+                        icon: const Icon(LucideIcons.bellRing),
                         label: const Text('Thử nhận diện'),
                       ),
                       const Divider(height: AppSpacing.lg),
@@ -316,7 +341,7 @@ class _AutoSyncScreenState extends State<AutoSyncScreen> {
                           ),
                           TextButton.icon(
                             onPressed: () => _showLinkPackageDialog(context),
-                            icon: const Icon(Icons.add_link_rounded, size: 18),
+                            icon: const Icon(LucideIcons.link, size: 18),
                             label: const Text('Gán Package'),
                           ),
                         ],
@@ -385,21 +410,29 @@ class _AutoSyncScreenState extends State<AutoSyncScreen> {
                 ),
                 const AppGap.lg(),
               ] else ...[
-                const ListTile(
-                  leading: Icon(Icons.email_outlined),
-                  title: Text('Nhận giao dịch từ email'),
-                  subtitle: Text(
-                    'Đọc thông báo từ app ngân hàng chỉ có trên Android.',
+                const AppCard(
+                  child: Row(
+                    children: [
+                      Icon(LucideIcons.mail, size: 20),
+                      AppGap.sm(),
+                      Expanded(
+                        child: _TitledText(
+                          title: 'Nhận giao dịch từ email',
+                          subtitle:
+                              'Đọc thông báo từ app ngân hàng chỉ có trên Android.',
+                        ),
+                      ),
+                    ],
                   ),
                 ),
                 const AppGap.md(),
               ],
-              const SectionHeader(title: '3. Home Screen Widgets (Live Data)'),
+              const SectionHeader(title: 'Tiện ích màn hình chính'),
               const AppGap.xs(),
               _HomeWidgetPreviewCard(snapshot: state.widgetSnapshot),
               const AppGap.lg(),
               const SectionHeader(
-                title: '4. Đồng bộ Gmail (Timo, MoMo, Ngân hàng)',
+                title: 'Đồng bộ Gmail',
               ),
               const AppGap.xs(),
               _GmailSyncCard(state: state, viewModel: widget.viewModel),
@@ -620,7 +653,7 @@ class _HomeWidgetPreviewCard extends StatelessWidget {
                     Text(
                       CurrencyFormatter.formatVnd(-snapshot.todayExpense),
                       style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        color: AppColors.heroBarAlert,
+                        color: AppColors.expenseDark,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
@@ -644,7 +677,7 @@ class _HomeWidgetPreviewCard extends StatelessWidget {
                 child: const Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(Icons.qr_code_scanner, color: Colors.white),
+                    Icon(LucideIcons.scanQrCode, color: Colors.white),
                     AppGap.xs(),
                     Text(
                       'Widget Quét QR',
@@ -678,7 +711,7 @@ class _HomeWidgetPreviewCard extends StatelessWidget {
                     'Widget 4×2 · Tổng hợp tháng',
                     style: Theme.of(context).textTheme.titleSmall,
                   ),
-                  const AppBadge(label: 'Android Glance / iOS WidgetKit'),
+                  const AppBadge(label: 'Android'),
                 ],
               ),
               const AppGap.sm(),
@@ -716,7 +749,7 @@ class _HomeWidgetPreviewCard extends StatelessWidget {
                   ),
                   FilledButton.tonalIcon(
                     onPressed: () {},
-                    icon: const Icon(Icons.qr_code_scanner, size: 18),
+                    icon: const Icon(LucideIcons.scanQrCode, size: 18),
                     label: const Text('Quét QR'),
                   ),
                 ],
@@ -853,7 +886,7 @@ class _GmailSyncCardState extends State<_GmailSyncCard> {
                       : 'Chưa gắn',
                   color: state.notificationPermissionGranted
                       ? AppColors.incomeFor(context)
-                      : scheme.outline,
+                      : scheme.onSurfaceVariant,
                 ),
             ],
           ),
@@ -997,11 +1030,7 @@ class _GmailSyncCardState extends State<_GmailSyncCard> {
                           walletName: _selectedWallet,
                         ),
                   icon: state.isSyncingGmail
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
+                      ? const OcMotionPlayer(OcMotion.sync, size: 28, loop: true)
                       : const Icon(LucideIcons.refreshCw, size: 16),
                   label: Text(
                     state.isSyncingGmail
@@ -1099,11 +1128,7 @@ class _GmailSyncCardState extends State<_GmailSyncCard> {
                     appPassword: _appPassCtrl.text,
                   ),
             icon: state.isSyncingGmail
-                ? const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
+                ? const OcMotionPlayer(OcMotion.sync, size: 28, loop: true)
                 : const Icon(LucideIcons.mailCheck, size: 16),
             label: Text(
               state.isSyncingGmail
@@ -1147,11 +1172,7 @@ class _GmailSyncCardState extends State<_GmailSyncCard> {
                         walletName: _selectedWallet,
                       ),
                 icon: state.isSyncingGmail
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
+                    ? const OcMotionPlayer(OcMotion.sync, size: 28, loop: true)
                     : const Icon(LucideIcons.logIn, size: 16),
                 label: Text(
                   signedIn
@@ -1203,6 +1224,35 @@ class _GmailSyncCardState extends State<_GmailSyncCard> {
             ),
           ),
         ],
+      ],
+    );
+  }
+}
+
+class _TitledText extends StatelessWidget {
+  const _TitledText({required this.title, required this.subtitle});
+
+  final String title;
+  final String subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          title,
+          style: textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+        ),
+        const AppGap.xxs(),
+        Text(
+          subtitle,
+          style: textTheme.bodySmall?.copyWith(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        ),
       ],
     );
   }

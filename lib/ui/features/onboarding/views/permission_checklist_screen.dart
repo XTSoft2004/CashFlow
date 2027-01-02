@@ -6,6 +6,9 @@ import 'package:cash_flow/core/theme/app_tokens.dart';
 import 'package:cash_flow/data/services/bank_notification_bridge.dart';
 import 'package:cash_flow/ui/components/atoms/app_gap.dart';
 import 'package:cash_flow/ui/components/molecules/app_button_bar.dart';
+import 'package:cash_flow/ui/components/atoms/oc_mascot.dart';
+import 'package:cash_flow/ui/components/molecules/app_card.dart';
+import 'package:cash_flow/ui/components/atoms/app_progress_bar.dart';
 
 class PermissionChecklistSnapshot {
   const PermissionChecklistSnapshot({
@@ -237,13 +240,7 @@ class _PermissionChecklistScreenState extends State<PermissionChecklistScreen>
         ),
       ),
       body: Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [scheme.primaryContainer, scheme.surface],
-          ),
-        ),
+        color: AppColors.lightCanvas,
         child: SafeArea(
           child: Center(
             child: ConstrainedBox(
@@ -251,40 +248,17 @@ class _PermissionChecklistScreenState extends State<PermissionChecklistScreen>
               child: ListView(
                 padding: const EdgeInsets.all(AppSpacing.md),
                 children: [
-                  Container(
-                    padding: const EdgeInsets.all(AppSpacing.md),
-                    decoration: BoxDecoration(
-                      color: scheme.surface,
-                      borderRadius: BorderRadius.circular(AppRadius.xl),
-                      border: Border.all(
-                        color: allGranted
-                            ? incomeColor.withValues(alpha: 0.35)
-                            : AppColors.borderFor(context),
-                      ),
-                      boxShadow: AppShadows.subtle(true),
-                    ),
+                  AppCard(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Row(
                           children: [
-                            Container(
-                              width: 48,
-                              height: 48,
-                              padding: const EdgeInsets.all(4),
-                              decoration: BoxDecoration(
-                                color: scheme.primaryContainer,
-                                borderRadius: BorderRadius.circular(
-                                  AppRadius.md + 2,
-                                ),
-                                border: Border.all(
-                                  color: scheme.primary.withValues(alpha: 0.14),
-                                ),
-                              ),
-                              child: Image.asset(
-                                'assets/branding/cashflow_logo.png',
-                                fit: BoxFit.contain,
-                              ),
+                            OcMascot(
+                              allGranted
+                                  ? OcPose.permissionDone
+                                  : OcPose.permissionHero,
+                              size: 92,
                             ),
                             const AppGap.sm(),
                             Expanded(
@@ -318,8 +292,9 @@ class _PermissionChecklistScreenState extends State<PermissionChecklistScreen>
                               ),
                               decoration: BoxDecoration(
                                 color:
-                                    (allGranted ? incomeColor : scheme.primary)
-                                        .withValues(alpha: 0.12),
+                                    allGranted
+                                    ? AppColors.heatIncome
+                                    : AppColors.goldSoft,
                                 borderRadius: BorderRadius.circular(
                                   AppRadius.pill,
                                 ),
@@ -345,20 +320,10 @@ class _PermissionChecklistScreenState extends State<PermissionChecklistScreen>
                           duration: AppDurations.normal,
                           curve: Curves.easeOutCubic,
                           builder: (context, val, _) {
-                            return ClipRRect(
-                              borderRadius: BorderRadius.circular(
-                                AppRadius.pill,
-                              ),
-                              child: LinearProgressIndicator(
-                                value: val,
-                                minHeight: 7,
-                                backgroundColor: AppColors.softSurfaceFor(
-                                  context,
-                                ),
-                                color: allGranted
-                                    ? incomeColor
-                                    : scheme.primary,
-                              ),
+                            return AppProgressBar(
+                              value: val,
+                              height: 10,
+                              color: allGranted ? incomeColor : AppColors.gold,
                             );
                           },
                         ),

@@ -23,7 +23,8 @@ class SectionHeader extends StatelessWidget {
               title,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+              style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                fontSize: 19,
                 fontWeight: FontWeight.w700,
               ),
             ),

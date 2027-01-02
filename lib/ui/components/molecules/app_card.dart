@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:cash_flow/core/theme/app_colors.dart';
 import 'package:cash_flow/core/theme/app_tokens.dart';
 
-/// Flat editorial surface container with crisp 1px hairline border.
+/// Flat paper block framed by the carved ink outline.
 class AppCard extends StatelessWidget {
   const AppCard({
     super.key,
@@ -23,32 +23,26 @@ class AppCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isLight = Theme.of(context).brightness == Brightness.light;
-    final defaultBg = isLight ? AppColors.lightCard : AppColors.darkCard;
-    final defaultBorder =
-        isLight ? AppColors.lightCardBorder : AppColors.darkCardBorder;
+    final scheme = Theme.of(context).colorScheme;
+    final radius = BorderRadius.circular(AppRadius.lg);
 
     return Container(
       decoration: BoxDecoration(
-        color: backgroundColor ?? defaultBg,
-        borderRadius: BorderRadius.circular(AppRadius.lg),
+        color: backgroundColor ?? scheme.surface,
+        borderRadius: radius,
         border: Border.all(
-          color: (borderColor ?? defaultBorder).withValues(alpha: 0.75),
+          color: borderColor ?? AppColors.ink,
+          width: AppStroke.carved,
         ),
-        boxShadow: elevated
-            ? AppShadows.elevated(isLight)
-            : AppShadows.card(isLight),
+        boxShadow: elevated ? AppShadows.elevated(true) : null,
       ),
       child: Material(
         color: Colors.transparent,
-        borderRadius: BorderRadius.circular(AppRadius.lg),
+        borderRadius: radius,
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(AppRadius.lg),
-          child: Padding(
-            padding: padding,
-            child: child,
-          ),
+          borderRadius: radius,
+          child: Padding(padding: padding, child: child),
         ),
       ),
     );

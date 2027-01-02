@@ -1,17 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:cash_flow/core/theme/app_colors.dart';
 import 'package:cash_flow/core/theme/app_tokens.dart';
 import 'package:cash_flow/core/utils/currency_formatter.dart';
 import 'package:cash_flow/domain/models/cash_entry.dart';
 import 'package:cash_flow/domain/repositories/category_tag_repository.dart';
+import 'package:cash_flow/ui/components/molecules/app_card.dart';
 import 'package:cash_flow/ui/components/molecules/empty_state.dart';
 import 'package:cash_flow/ui/components/organisms/cashflow_header.dart';
 import 'package:cash_flow/ui/components/organisms/cashflow_map_view.dart';
 import 'package:cash_flow/ui/features/dashboard/view_models/dashboard_view_model.dart';
 import 'package:cash_flow/ui/features/dashboard/views/widgets/balance_summary_card.dart';
+import 'package:cash_flow/ui/features/dashboard/views/widgets/budget_status_pill.dart';
+import 'package:cash_flow/ui/features/dashboard/views/widgets/debt_summary_card.dart';
+import 'package:cash_flow/ui/features/debt/view_models/debt_view_model.dart';
 import 'package:cash_flow/ui/features/transactions/views/widgets/add_transaction_sheet.dart';
 import 'package:cash_flow/ui/features/transactions/views/widgets/transaction_detail_sheet.dart';
+import 'package:cash_flow/ui/components/atoms/oc_motion.dart';
+import 'package:cash_flow/ui/components/category_style_scope.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({
@@ -21,6 +26,9 @@ class DashboardScreen extends StatefulWidget {
     this.onOpenTransactions,
     this.onOpenAutoSync,
     this.onOpenMap,
+    this.shouldSaveLocation,
+    this.debtViewModel,
+    this.onOpenDebts,
   });
 
   final DashboardViewModel viewModel;
@@ -28,6 +36,9 @@ class DashboardScreen extends StatefulWidget {
   final VoidCallback? onOpenTransactions;
   final VoidCallback? onOpenAutoSync;
   final VoidCallback? onOpenMap;
+  final Future<bool> Function()? shouldSaveLocation;
+  final DebtViewModel? debtViewModel;
+  final VoidCallback? onOpenDebts;
 
   @override
   State<DashboardScreen> createState() => _DashboardScreenState();
@@ -40,13 +51,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
     Future.microtask(widget.viewModel.load);
   }
 
-  void _openAddTransactionSheet() {
-    showModalBottomSheet<void>(
+  Future<void> _openAddTransactionSheet() async {
+    final saveLocation = await widget.shouldSaveLocation?.call() ?? true;
+    if (!mounted) return;
+    await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: false,
       builder: (_) => AddTransactionSheet(
+        saveLocation: saveLocation,
         onSave: widget.viewModel.addEntry,
         categoryTagRepository: widget.categoryTagRepository,
       ),
@@ -62,6 +76,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
         title: 'CashFlow',
         subtitle: 'Tháng ${now.month} · ${now.year}',
         showBrandMark: true,
+        showRule: false,
+        actions: [
+          ListenableBuilder(
+            listenable: widget.viewModel,
+            builder: (context, _) {
+              final state = widget.viewModel.state;
+              return BudgetStatusPill(
+                spent: state.monthExpense,
+                budget: state.monthlyBudget,
+                isAmountHidden: state.isAmountHidden,
+              );
+            },
+          ),
+        ],
       ),
       body: ListenableBuilder(
         listenable: widget.viewModel,
@@ -69,30 +97,23 @@ class _DashboardScreenState extends State<DashboardScreen> {
           final state = widget.viewModel.state;
 
           if (state.isLoading && state.entries.isEmpty) {
-            return const Center(child: CircularProgressIndicator());
+            return const Center(
+              child: OcMotionPlayer(OcMotion.walk, size: 120, loop: true),
+            );
           }
 
           if (state.errorMessage != null && state.entries.isEmpty) {
-            return EmptyState(
-              icon: LucideIcons.circleAlert,
+            return LoadErrorState(
               title: 'Không thể tải dữ liệu dòng tiền',
               subtitle: state.errorMessage,
-              action: FilledButton(
-                onPressed: widget.viewModel.load,
-                child: const Text('Thử lại'),
-              ),
+              onRetry: widget.viewModel.load,
             );
           }
 
           return CustomScrollView(
             slivers: [
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.md,
-                  AppSpacing.sm,
-                  AppSpacing.md,
-                  AppSpacing.lg,
-                ),
+                padding: const EdgeInsets.only(bottom: AppSpacing.lg),
                 sliver: SliverList.list(
                   children: [
                     RepaintBoundary(
@@ -109,8 +130,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         onQuickQr: widget.onOpenAutoSync,
                       ),
                     ),
-                    const SizedBox(height: AppSpacing.sm),
-                    SizedBox(
+                    if (widget.debtViewModel case final debts?)
+                      DebtSummaryCard(
+                        viewModel: debts,
+                        isAmountHidden: state.isAmountHidden,
+                        onTap: () => widget.onOpenDebts?.call(),
+                      ),
+                    Container(
+                      margin: const EdgeInsets.fromLTRB(
+                        AppSpacing.md,
+                        AppSpacing.md,
+                        AppSpacing.md,
+                        0,
+                      ),
                       height: (MediaQuery.sizeOf(context).height * .30).clamp(
                         200.0,
                         300.0,
@@ -174,7 +206,6 @@ class _DashboardMapCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
-    final borderColor = AppColors.borderFor(context);
     final geoEntries = entries
         .where((e) => e.hasLocation && !e.isPending)
         .toList();
@@ -191,19 +222,14 @@ class _DashboardMapCard extends StatelessWidget {
             : '${isIncome ? '+' : '-'}${CurrencyFormatter.formatCompactVnd(entry.amount)}',
         signedAmount: isAmountHidden ? null : entry.signedAmount,
         photoPath: entry.photoPaths.isNotEmpty ? entry.photoPaths.first : null,
-        icon: AppColors.categoryIcon(entry.category),
-        color: AppColors.categoryColor(entry.category),
+        icon: context.categoryIcon(entry.category),
+        color: context.categoryColor(entry.category),
         onTap: () => onSelectEntry(entry),
       );
     }).toList();
 
-    return Container(
-      decoration: BoxDecoration(
-        color: scheme.surface,
-        borderRadius: BorderRadius.circular(AppRadius.xl),
-        border: Border.all(color: borderColor.withValues(alpha: 0.75)),
-        boxShadow: AppShadows.card(true),
-      ),
+    return AppCard(
+      padding: EdgeInsets.zero,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -219,40 +245,14 @@ class _DashboardMapCard extends StatelessWidget {
                 Expanded(
                   child: Row(
                     children: [
-                      Icon(LucideIcons.mapPin, size: 14, color: scheme.primary),
+                      Icon(LucideIcons.mapPin, size: 18, color: scheme.primary),
                       const SizedBox(width: 6),
-                      Flexible(
+                      Expanded(
                         child: Text(
                           'Bản đồ chi tiêu',
-                          style: textTheme.labelMedium?.copyWith(
+                          style: textTheme.titleMedium?.copyWith(
                             fontWeight: FontWeight.w700,
                             color: scheme.onSurface,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Flexible(
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: AppColors.softSurfaceFor(context),
-                              borderRadius: AppRadius.chip,
-                            ),
-                            child: Text(
-                              geoEntries.isEmpty
-                                  ? '0 điểm'
-                                  : '${geoEntries.length} điểm',
-                              maxLines: 1,
-                              style: textTheme.labelSmall?.copyWith(
-                                color: scheme.onSurfaceVariant,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
                           ),
                         ),
                       ),
@@ -277,7 +277,9 @@ class _DashboardMapCard extends StatelessWidget {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Text(
-                                'Mở rộng',
+                                geoEntries.isEmpty
+                                    ? 'Mở rộng'
+                                    : '${geoEntries.length} điểm',
                                 maxLines: 1,
                                 style: textTheme.labelSmall?.copyWith(
                                   color: scheme.primary,

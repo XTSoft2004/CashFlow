@@ -3,6 +3,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:cash_flow/core/theme/app_colors.dart';
 import 'package:cash_flow/core/theme/app_tokens.dart';
 import 'package:cash_flow/ui/components/atoms/app_gap.dart';
+import 'package:cash_flow/ui/components/atoms/oc_mascot.dart';
 
 /// Action descriptor for [AppDialog].
 class AppDialogAction {
@@ -19,9 +20,9 @@ class AppDialogAction {
   final bool isDestructive;
 }
 
-/// Custom Editorial Ledger dialog replacing stock Material [AlertDialog].
-/// Features a hairline-bordered header with optional icon badge, scrollable
-/// body, and equal-width 10px-radius action buttons.
+/// Carved-frame dialog replacing stock Material [AlertDialog].
+/// Header with an optional icon badge or mascot pose, scrollable body, and
+/// equal-width actions.
 class AppDialog extends StatelessWidget {
   const AppDialog({
     super.key,
@@ -30,6 +31,7 @@ class AppDialog extends StatelessWidget {
     this.subtitle,
     this.icon,
     this.iconColor,
+    this.pose,
     this.actions = const [],
     this.maxWidth = 380,
   });
@@ -38,6 +40,9 @@ class AppDialog extends StatelessWidget {
   final String? subtitle;
   final IconData? icon;
   final Color? iconColor;
+
+  /// Optional mascot shown above [content].
+  final OcPose? pose;
   final Widget content;
   final List<AppDialogAction> actions;
   final double maxWidth;
@@ -65,7 +70,7 @@ class AppDialog extends StatelessWidget {
           decoration: BoxDecoration(
             color: scheme.surface,
             borderRadius: BorderRadius.circular(AppRadius.xl),
-            border: Border.all(color: borderColor),
+            border: Border.all(color: AppColors.ink, width: AppStroke.bold),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -146,7 +151,17 @@ class AppDialog extends StatelessWidget {
               Flexible(
                 child: SingleChildScrollView(
                   padding: const EdgeInsets.all(AppSpacing.md),
-                  child: content,
+                  child: pose == null
+                      ? content
+                      : Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Center(child: OcMascot(pose!, size: 132)),
+                            const AppGap.xs(),
+                            content,
+                          ],
+                        ),
                 ),
               ),
               // Footer actions
@@ -182,13 +197,12 @@ class _AppDialogButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final borderColor = AppColors.borderFor(context);
     final isFilled = action.isPrimary || action.isDestructive;
     final bgColor = action.isDestructive
         ? AppColors.expenseFor(context)
         : (action.isPrimary
             ? scheme.primary
-            : AppColors.softSurfaceFor(context));
+            : scheme.surface);
     final fgColor = isFilled ? Colors.white : scheme.onSurface;
 
     return Material(
@@ -198,12 +212,15 @@ class _AppDialogButton extends StatelessWidget {
         onTap: action.onPressed,
         borderRadius: BorderRadius.circular(AppRadius.md),
         child: Container(
-          height: 42,
+          height: 46,
           alignment: Alignment.center,
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(AppRadius.md),
-            border: isFilled ? null : Border.all(color: borderColor),
+            border: Border.all(
+              color: AppColors.ink,
+              width: AppStroke.carved,
+            ),
           ),
           child: FittedBox(
             fit: BoxFit.scaleDown,

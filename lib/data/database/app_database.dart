@@ -10,7 +10,7 @@ class AppDatabase {
   static final AppDatabase instance = AppDatabase();
 
   static const _dbName = 'cashflow.db';
-  static const _dbVersion = 3;
+  static const _dbVersion = 5;
 
   final DatabaseFactory? _factory;
   final String? _customPath;
@@ -61,7 +61,44 @@ class AppDatabase {
       );
     }
     if (oldVersion < 3) await _createAutoImportSchema(db);
+    if (oldVersion < 4) await _createTransferSchema(db);
+    if (oldVersion < 5) await _createDebtSchema(db);
   }
+
+  Future<void> _createDebtSchema(Database db) async {
+    await db.execute('''
+      CREATE TABLE debts (
+        id TEXT PRIMARY KEY,
+        person TEXT NOT NULL,
+        direction TEXT NOT NULL,
+        amount INTEGER NOT NULL,
+        started_at TEXT NOT NULL,
+        due_date TEXT,
+        wallet_name TEXT,
+        note TEXT
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE debt_payments (
+        id TEXT PRIMARY KEY,
+        debt_id TEXT NOT NULL,
+        amount INTEGER NOT NULL,
+        paid_at TEXT NOT NULL,
+        wallet_name TEXT
+      )
+    ''');
+  }
+
+  Future<void> _createTransferSchema(Database db) => db.execute('''
+    CREATE TABLE wallet_transfers (
+      id TEXT PRIMARY KEY,
+      from_wallet TEXT NOT NULL,
+      to_wallet TEXT NOT NULL,
+      amount INTEGER NOT NULL,
+      occurred_at TEXT NOT NULL,
+      note TEXT
+    )
+  ''');
 
   Future<void> _createAutoImportSchema(Database db) async {
     await db.execute('''
@@ -143,6 +180,8 @@ class AppDatabase {
     ''');
 
     await _createAutoImportSchema(db);
+    await _createTransferSchema(db);
+    await _createDebtSchema(db);
 
     // Seed default categories, tags, wallets, and budgets on first creation.
     final batch = db.batch();

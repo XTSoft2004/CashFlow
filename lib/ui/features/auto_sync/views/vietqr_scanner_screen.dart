@@ -14,6 +14,10 @@ import 'package:cash_flow/ui/components/atoms/wallet_avatar.dart';
 import 'package:cash_flow/ui/components/molecules/app_card.dart';
 import 'package:cash_flow/ui/components/organisms/cashflow_sheet_header.dart';
 import 'package:cash_flow/ui/features/auto_sync/view_models/auto_sync_view_model.dart';
+import 'package:cash_flow/ui/components/atoms/oc_mascot.dart';
+import 'package:cash_flow/ui/components/atoms/oc_motion.dart';
+import 'package:cash_flow/ui/components/organisms/oc_reaction.dart';
+import 'package:cash_flow/ui/components/organisms/cashflow_header.dart';
 
 /// Full-screen real-camera & gallery VietQR scanner with wallet chooser
 /// and direct banking-app deep-link transfer + post-transfer save.
@@ -86,6 +90,11 @@ class _VietQrScannerScreenState extends State<VietQrScannerScreen>
         _detected = parsed;
         _scanFeedback = null;
       });
+      OcReaction.show(
+        context,
+        OcMotion.qrSuccess,
+        message: 'Đã đọc mã QR',
+      );
       _showWalletPickerAndTransfer(parsed);
       return;
     }
@@ -289,28 +298,22 @@ class _VietQrScannerScreenState extends State<VietQrScannerScreen>
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(
       backgroundColor: AppColors.heroSurface,
-      appBar: AppBar(
-        backgroundColor: AppColors.heroSurface,
-        foregroundColor: Colors.white,
-        iconTheme: const IconThemeData(color: Colors.white),
-        titleTextStyle: const TextStyle(
-          color: Colors.white,
-          fontSize: 18,
-          fontWeight: FontWeight.w700,
-        ),
-        title: const Text('Quét mã VietQR'),
+      appBar: CashFlowHeader(
+        title: 'Quét mã VietQR',
+        showBackButton: true,
         actions: [
-          IconButton(
+          CashFlowHeaderAction(
+            icon: LucideIcons.image,
             tooltip: 'Chọn ảnh QR',
             onPressed: _scanFromGallery,
-            icon: const Icon(LucideIcons.image),
           ),
-          IconButton(
+          CashFlowHeaderAction(
+            icon: _torchOn
+                ? LucideIcons.flashlightOff
+                : LucideIcons.flashlight,
             tooltip: _torchOn ? 'Tắt đèn pin' : 'Bật đèn pin',
+            highlighted: _torchOn,
             onPressed: _toggleTorch,
-            icon: Icon(
-              _torchOn ? LucideIcons.flashlightOff : LucideIcons.flashlight,
-            ),
           ),
         ],
       ),
@@ -328,11 +331,7 @@ class _VietQrScannerScreenState extends State<VietQrScannerScreen>
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(
-                          LucideIcons.cameraOff,
-                          size: 48,
-                          color: AppColors.heroMuted,
-                        ),
+                        const OcMascot(OcPose.cameraDenied, size: 168),
                         const AppGap.sm(),
                         Text(
                           'Không mở được camera. Hãy cấp quyền Camera hoặc chọn ảnh QR từ thư viện.',
@@ -342,6 +341,10 @@ class _VietQrScannerScreenState extends State<VietQrScannerScreen>
                         ),
                         const AppGap.md(),
                         FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AppColors.gold,
+                            foregroundColor: AppColors.ink,
+                          ),
                           onPressed: _scanFromGallery,
                           icon: const Icon(LucideIcons.image),
                           label: const Text('Chọn ảnh QR từ thư viện'),
@@ -353,43 +356,16 @@ class _VietQrScannerScreenState extends State<VietQrScannerScreen>
               )
             else
               const ColoredBox(color: AppColors.heroSurface),
-            // Scan frame overlay
-            Center(
-              child: IgnorePointer(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 240,
-                      height: 240,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(AppRadius.xl),
-                        border: Border.all(color: AppColors.seedDark, width: 3),
-                      ),
-                    ),
-                    const AppGap.md(),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.md,
-                        vertical: AppSpacing.xs,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.55),
-                        borderRadius: AppRadius.chip,
-                      ),
-                      child: Text(
-                        _scanFeedback ?? 'Đưa mã VietQR vào khung để quét',
-                        style: Theme.of(context).textTheme.labelMedium
-                            ?.copyWith(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w600,
-                            ),
-                      ),
-                    ),
-                  ],
+            if (_scannerController case final controller?)
+              ValueListenableBuilder(
+                valueListenable: controller,
+                builder: (context, camera, _) => _ScanOverlay(
+                  feedback: _scanFeedback,
+                  cameraReady: camera.error == null,
                 ),
-              ),
-            ),
+              )
+            else
+              _ScanOverlay(feedback: _scanFeedback, cameraReady: true),
             if (_detected != null)
               Align(
                 alignment: Alignment.bottomCenter,
@@ -550,4 +526,91 @@ class _BankTransferOptionTile extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Aiming frame and hint. Without a camera only [feedback] is shown, at the
+/// bottom, so it never covers the camera error and its gallery button.
+class _ScanOverlay extends StatelessWidget {
+  const _ScanOverlay({required this.feedback, required this.cameraReady});
+
+  final String? feedback;
+  final bool cameraReady;
+
+  @override
+  Widget build(BuildContext context) {
+    final message =
+        feedback ?? (cameraReady ? 'Đưa mã VietQR vào khung để quét' : null);
+    return IgnorePointer(
+      child: Align(
+        alignment: cameraReady ? Alignment.center : Alignment.bottomCenter,
+        child: Padding(
+          padding: AppSpacing.pagePadding,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (cameraReady) ...[
+                const CustomPaint(
+                  size: Size.square(240),
+                  painter: _ScanCornersPainter(),
+                ),
+                const AppGap.md(),
+              ],
+              if (message != null)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.md,
+                    vertical: AppSpacing.xs,
+                  ),
+                  decoration: const BoxDecoration(
+                    color: AppColors.cream,
+                    borderRadius: AppRadius.chip,
+                  ),
+                  child: Text(
+                    message,
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      color: AppColors.ink,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Four golden corner brackets marking where the code should sit.
+class _ScanCornersPainter extends CustomPainter {
+  const _ScanCornersPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const arm = 44.0;
+    const radius = Radius.circular(AppRadius.xl);
+    final paint = Paint()
+      ..color = AppColors.gold
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 6
+      ..strokeCap = StrokeCap.round;
+    final corner = Path()
+      ..moveTo(0, arm)
+      ..lineTo(0, AppRadius.xl)
+      ..arcToPoint(const Offset(AppRadius.xl, 0), radius: radius)
+      ..lineTo(arm, 0);
+
+    for (final (sx, sy) in const [(1.0, 1.0), (-1.0, 1.0), (1.0, -1.0), (-1.0, -1.0)]) {
+      canvas
+        ..save()
+        ..translate(sx < 0 ? size.width : 0, sy < 0 ? size.height : 0)
+        ..scale(sx, sy)
+        ..drawPath(corner, paint)
+        ..restore();
+    }
+  }
+
+  @override
+  bool shouldRepaint(_ScanCornersPainter oldDelegate) => false;
 }

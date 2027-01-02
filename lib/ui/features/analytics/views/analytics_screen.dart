@@ -18,6 +18,12 @@ import 'package:cash_flow/ui/components/organisms/cashflow_header.dart';
 import 'package:cash_flow/ui/components/organisms/section_header.dart';
 import 'package:cash_flow/ui/features/analytics/view_models/analytics_view_model.dart';
 import 'package:cash_flow/ui/features/analytics/views/widgets/category_donut_chart.dart';
+import 'package:cash_flow/ui/features/analytics/views/widgets/monthly_report_dialog.dart';
+import 'package:cash_flow/ui/components/atoms/oc_mascot.dart';
+import 'package:cash_flow/ui/components/atoms/oc_motion.dart';
+import 'package:cash_flow/ui/components/organisms/oc_reaction.dart';
+import 'package:cash_flow/ui/components/molecules/empty_state.dart';
+import 'package:cash_flow/ui/components/category_style_scope.dart';
 
 class AnalyticsScreen extends StatefulWidget {
   const AnalyticsScreen({
@@ -40,6 +46,28 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
   void initState() {
     super.initState();
     Future.microtask(widget.viewModel.load);
+  }
+
+  void _openMonthlyReport() {
+    final state = widget.viewModel.state;
+    if (state.isLoading || state.errorMessage != null) {
+      final message = state.isLoading
+          ? 'Đang tải dữ liệu thống kê.'
+          : 'Chưa tải được dữ liệu thống kê để xuất báo cáo.';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+      return;
+    }
+    showDialog<void>(
+      context: context,
+      builder: (_) => MonthlyReportDialog(
+        analytics: state,
+        categoryLabels: {
+          if (widget.categoryTagRepository case final repository?)
+            for (final category in repository.currentCategories)
+              category.key: category.name,
+        },
+      ),
+    );
   }
 
   void _openAddBudgetDialog({BudgetLimit? existing}) {
@@ -118,6 +146,13 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                 );
               }
               Navigator.of(dialogContext).pop();
+              if (val != null && val > 0) {
+                OcReaction.show(
+                  context,
+                  OcMotion.budgetSet,
+                  message: 'Đã đặt hạn mức',
+                );
+              }
             },
           ),
         ],
@@ -137,6 +172,11 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
         title: 'Thống kê',
         subtitle: 'Chi tiêu theo danh mục & hạn mức',
         actions: [
+          CashFlowHeaderAction(
+            icon: LucideIcons.fileText,
+            tooltip: 'Báo cáo tháng PDF',
+            onPressed: _openMonthlyReport,
+          ),
           CashFlowHeaderAction(
             icon: LucideIcons.plus,
             tooltip: 'Thêm hạn mức',
@@ -190,8 +230,8 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                             ),
                             decoration: BoxDecoration(
                               color: selected
-                                  ? scheme.primary
-                                  : Colors.transparent,
+                                  ? AppColors.gold
+                                  : scheme.surface,
                               borderRadius: AppRadius.chip,
                               border: Border.all(
                                 color: selected ? scheme.primary : borderColor,
@@ -201,10 +241,10 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                               label,
                               style: textTheme.labelMedium?.copyWith(
                                 color: selected
-                                    ? scheme.onPrimary
+                                    ? AppColors.ink
                                     : scheme.onSurfaceVariant,
                                 fontWeight: selected
-                                    ? FontWeight.w600
+                                    ? FontWeight.w700
                                     : FontWeight.w500,
                               ),
                             ),
@@ -247,9 +287,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                                 ),
                                 decoration: BoxDecoration(
                                   color: selected
-                                      ? scheme.primary.withValues(
-                                          alpha: isLight ? 0.12 : 0.20,
-                                        )
+                                      ? AppColors.goldSoft
                                       : (isLight
                                           ? AppColors.lightCard
                                           : softBg),
@@ -401,7 +439,14 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                 const SectionHeader(title: 'Chi tiêu theo danh mục'),
                 const AppGap.sm(),
                 if (breakdown.isEmpty)
-                  const AppCard(child: Text('Chưa có dữ liệu chi tiêu.'))
+                  const AppCard(
+                    child: EmptyState(
+                      pose: OcPose.emptyAnalytics,
+                      title: 'Chưa có dữ liệu chi tiêu',
+                      subtitle: 'Ghi khoản chi đầu tiên để xem tiền đi đâu.',
+                      mascotSize: 140,
+                    ),
+                  )
                 else
                   AppCard(
                     child: Column(
@@ -417,7 +462,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                               : 0.0;
                           final pctText = (ratio * 100).toStringAsFixed(1);
                           final txCount = countsByCategory[entry.key] ?? 0;
-                          final catColor = AppColors.categoryColor(entry.key);
+                          final catColor = context.categoryColor(entry.key);
                           return Padding(
                             padding: const EdgeInsets.only(bottom: AppSpacing.sm),
                             child: Column(

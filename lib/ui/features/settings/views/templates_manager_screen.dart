@@ -9,6 +9,7 @@ import 'package:cash_flow/domain/models/transaction_template.dart';
 import 'package:cash_flow/ui/components/atoms/app_badge.dart';
 import 'package:cash_flow/ui/components/atoms/app_gap.dart';
 import 'package:cash_flow/ui/components/molecules/app_card.dart';
+import 'package:cash_flow/ui/components/atoms/oc_mascot.dart';
 import 'package:cash_flow/ui/components/molecules/empty_state.dart';
 import 'package:cash_flow/ui/components/organisms/cashflow_header.dart';
 
@@ -36,7 +37,7 @@ class TemplatesManagerScreen extends StatelessWidget {
           if (items.isEmpty) {
             return const Center(
               child: EmptyState(
-                icon: LucideIcons.repeat,
+                pose: OcPose.emptyRecurring,
                 title: 'Chưa có mẫu giao dịch nào',
                 subtitle:
                     'Khi thêm giao dịch mới, bật "Lưu làm mẫu / Định kỳ" để dùng lại nhanh.',

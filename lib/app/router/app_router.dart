@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:cash_flow/app/di/app_dependencies.dart';
 import 'package:cash_flow/ui/features/onboarding/views/permission_checklist_screen.dart';
 import 'package:cash_flow/ui/features/shell/views/main_shell_screen.dart';
+import 'package:cash_flow/core/theme/app_colors.dart';
+import 'package:cash_flow/ui/components/atoms/spiral_backdrop.dart';
 
 abstract final class AppRoutes {
   static const String dashboard = '/';
@@ -56,9 +58,13 @@ class _AndroidStartupGateState extends State<_AndroidStartupGate> {
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
           return const Scaffold(
-            body: Center(
-              child: CircularProgressIndicator(
-                semanticsLabel: 'Đang kiểm tra quyền CashFlow',
+            backgroundColor: AppColors.heroSurface,
+            body: SpiralBackdrop(
+              child: Center(
+                child: CircularProgressIndicator(
+                  color: AppColors.gold,
+                  semanticsLabel: 'Đang kiểm tra quyền CashFlow',
+                ),
               ),
             ),
           );

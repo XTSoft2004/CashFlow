@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:cash_flow/core/theme/app_colors.dart';
 import 'package:cash_flow/core/theme/app_tokens.dart';
 
 abstract final class AppTheme {
+  /// Bundled Vietnamese-ready typeface (Regular + Bold, SIL OFL).
+  static const fontFamily = 'BricolageGrotesque';
+
   static ThemeData light() => _build(AppColors.lightScheme, isLight: true);
   static ThemeData dark() => _build(AppColors.darkScheme, isLight: false);
 
@@ -10,7 +14,11 @@ abstract final class AppTheme {
     final baseText = ThemeData(
       useMaterial3: true,
       brightness: scheme.brightness,
-    ).textTheme;
+      fontFamily: fontFamily,
+    ).textTheme.apply(
+      bodyColor: scheme.onSurface,
+      displayColor: scheme.onSurface,
+    );
 
     final canvas = isLight ? AppColors.lightCanvas : AppColors.darkCanvas;
     final cardBg = isLight ? AppColors.lightCard : AppColors.darkCard;
@@ -22,6 +30,7 @@ abstract final class AppTheme {
     return ThemeData(
       useMaterial3: true,
       colorScheme: scheme,
+      fontFamily: fontFamily,
       scaffoldBackgroundColor: canvas,
       textTheme: baseText.copyWith(
         displaySmall: baseText.displaySmall?.copyWith(
@@ -60,18 +69,22 @@ abstract final class AppTheme {
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
           borderRadius: AppRadius.card,
-          side: BorderSide(color: borderColor.withValues(alpha: 0.75)),
+          side: BorderSide(
+            color: scheme.onSurface,
+            width: AppStroke.carved,
+          ),
         ),
       ),
       appBarTheme: AppBarTheme(
         centerTitle: false,
-        backgroundColor: canvas,
-        foregroundColor: scheme.onSurface,
+        backgroundColor: AppColors.heroSurface,
+        foregroundColor: AppColors.heroOnSurface,
+        systemOverlayStyle: SystemUiOverlayStyle.light,
         elevation: 0,
         scrolledUnderElevation: 0,
         titleTextStyle: baseText.titleLarge?.copyWith(
-          color: scheme.onSurface,
-          fontWeight: FontWeight.w600,
+          color: AppColors.heroOnSurface,
+          fontWeight: FontWeight.w700,
           letterSpacing: -0.3,
         ),
       ),
@@ -84,9 +97,12 @@ abstract final class AppTheme {
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           elevation: 0,
-          minimumSize: const Size(0, 44),
+          textStyle: baseText.labelLarge?.copyWith(fontWeight: FontWeight.w700),
+          minimumSize: const Size(0, 48),
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          shape: const StadiumBorder(),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.md),
+          ),
           padding: const EdgeInsets.symmetric(
             horizontal: AppSpacing.md,
             vertical: AppSpacing.xs + 2,
@@ -95,14 +111,44 @@ abstract final class AppTheme {
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          minimumSize: const Size(0, 44),
+          foregroundColor: scheme.onSurface,
+          backgroundColor: cardBg,
+          textStyle: baseText.labelLarge?.copyWith(fontWeight: FontWeight.w700),
+          minimumSize: const Size(0, 48),
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          shape: const StadiumBorder(),
-          side: BorderSide(color: borderColor),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.md),
+          ),
+          side: BorderSide(color: scheme.onSurface, width: AppStroke.carved),
           padding: const EdgeInsets.symmetric(
             horizontal: AppSpacing.md,
             vertical: AppSpacing.xs + 2,
           ),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: scheme.onSurface,
+          textStyle: baseText.labelLarge?.copyWith(fontWeight: FontWeight.w700),
+        ),
+      ),
+      badgeTheme: const BadgeThemeData(
+        backgroundColor: AppColors.vermilion,
+        textColor: Colors.white,
+      ),
+      progressIndicatorTheme: ProgressIndicatorThemeData(
+        color: scheme.primary,
+        linearTrackColor: softBg,
+      ),
+      snackBarTheme: SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: AppColors.ink,
+        actionTextColor: AppColors.gold,
+        contentTextStyle: baseText.bodyMedium?.copyWith(
+          color: AppColors.heroOnSurface,
+        ),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.md),
         ),
       ),
       segmentedButtonTheme: const SegmentedButtonThemeData(
@@ -116,7 +162,7 @@ abstract final class AppTheme {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: softBg,
+        fillColor: cardBg,
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppRadius.md),
           borderSide: BorderSide(color: borderColor.withValues(alpha: 0.75)),
@@ -127,12 +173,15 @@ abstract final class AppTheme {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppRadius.md),
-          borderSide: BorderSide(color: scheme.primary, width: 1.5),
+          borderSide: BorderSide(
+            color: scheme.primary,
+            width: AppStroke.bold,
+          ),
         ),
       ),
       chipTheme: ChipThemeData(
-        backgroundColor: softBg,
-        selectedColor: scheme.primary.withValues(alpha: isLight ? 0.12 : 0.22),
+        backgroundColor: cardBg,
+        selectedColor: AppColors.goldSoft,
         showCheckmark: false,
         side: WidgetStateBorderSide.resolveWith((states) {
           final selected = states.contains(WidgetState.selected);
@@ -158,7 +207,10 @@ abstract final class AppTheme {
           borderRadius: const BorderRadius.vertical(
             top: Radius.circular(AppRadius.hero),
           ),
-          side: BorderSide(color: borderColor),
+          side: BorderSide(
+            color: scheme.onSurface,
+            width: AppStroke.carved,
+          ),
         ),
       ),
       dialogTheme: DialogThemeData(
@@ -167,7 +219,10 @@ abstract final class AppTheme {
         elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.xl),
-          side: BorderSide(color: borderColor),
+          side: BorderSide(
+            color: scheme.onSurface,
+            width: AppStroke.carved,
+          ),
         ),
       ),
       dividerTheme: DividerThemeData(

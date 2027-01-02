@@ -8,10 +8,13 @@ import 'package:cash_flow/ui/components/atoms/app_gap.dart';
 import 'package:cash_flow/ui/components/atoms/category_avatar.dart';
 import 'package:cash_flow/ui/components/molecules/app_card.dart';
 import 'package:cash_flow/ui/components/molecules/confirm_dialog.dart';
+import 'package:cash_flow/ui/components/atoms/oc_mascot.dart';
 import 'package:cash_flow/ui/components/molecules/empty_state.dart';
 import 'package:cash_flow/ui/components/organisms/cashflow_header.dart';
 import 'package:cash_flow/ui/components/organisms/cashflow_sheet_header.dart';
 import 'package:cash_flow/ui/features/analytics/view_models/analytics_view_model.dart';
+import 'package:cash_flow/ui/components/atoms/oc_motion.dart';
+import 'package:cash_flow/ui/components/organisms/oc_reaction.dart';
 
 /// Full CRUD screen for managing monthly overall & per-category budgets.
 class BudgetManagerScreen extends StatefulWidget {
@@ -138,6 +141,13 @@ class _BudgetManagerScreenState extends State<BudgetManagerScreen> {
                             );
                           }
                           Navigator.of(sheetCtx).pop();
+                          if (val > 0) {
+                            OcReaction.show(
+                              context,
+                              OcMotion.budgetSet,
+                              message: 'Đã đặt hạn mức',
+                            );
+                          }
                         },
                         icon: const Icon(Icons.check_rounded),
                         label: const Text('Lưu hạn mức'),
@@ -175,7 +185,7 @@ class _BudgetManagerScreenState extends State<BudgetManagerScreen> {
           final budgets = widget.analyticsViewModel.state.budgets;
           if (budgets.isEmpty) {
             return EmptyState(
-              icon: Icons.speed_rounded,
+              pose: OcPose.emptyBudget,
               title: 'Chưa có hạn mức nào',
               subtitle: 'Thêm hạn mức để app cảnh báo khi chi tiêu vượt ngưỡng.',
               action: FilledButton(

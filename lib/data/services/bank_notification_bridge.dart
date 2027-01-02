@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:cash_flow/core/result/result.dart';
+import 'package:cash_flow/core/utils/debt_reminders.dart';
 import 'package:cash_flow/core/utils/home_widget_snapshot.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -133,13 +135,15 @@ class BankNotificationBridge {
     }
   }
 
-  Future<String?> startVoiceInput() async {
+  /// What the user said, or null when they backed out. Fails on a device
+  /// without speech recognition.
+  Future<Result<String?, Exception>> startVoiceInput() async {
     try {
       final text = await _methodChannel.invokeMethod<String>('startVoiceInput');
       final trimmed = text?.trim();
-      return (trimmed == null || trimmed.isEmpty) ? null : trimmed;
-    } catch (_) {
-      return null;
+      return Ok((trimmed == null || trimmed.isEmpty) ? null : trimmed);
+    } on Exception catch (e) {
+      return Err(e);
     }
   }
 
@@ -210,6 +214,25 @@ class BankNotificationBridge {
         snapshot.toMap(),
       );
     } catch (_) {}
+  }
+
+  /// Replaces every pending due-date reminder with [reminders].
+  Future<void> scheduleDebtReminders(List<DebtReminder> reminders) async {
+    try {
+      await _methodChannel.invokeMethod<bool>('scheduleDebtReminders', [
+        // shortcut: the 100 nearest, Android caps an app at 500 alarms; page
+        // them if someone ever keeps that many dated loans.
+        for (final r in reminders.take(100))
+          {
+            'id': r.id,
+            'title': r.title,
+            'body': r.body,
+            'atMs': r.at.millisecondsSinceEpoch,
+          },
+      ]);
+    } catch (_) {
+      // Android only; the app still shows due loans on its own screens.
+    }
   }
 
   Future<void> showLocalNotification({

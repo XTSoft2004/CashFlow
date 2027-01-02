@@ -449,7 +449,11 @@ void main() {
 
       await tester.tap(find.text('Lịch'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('Tháng 12/2026'), findsOneWidget);
+      final now = DateTime.now();
+      expect(
+        find.textContaining('Tháng ${now.month}/${now.year}'),
+        findsOneWidget,
+      );
 
       await tester.tap(find.byTooltip('Bản đồ chi tiêu'));
       await tester.pumpAndSettle();

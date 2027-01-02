@@ -4,16 +4,47 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:cash_flow/domain/models/cash_entry.dart';
+import 'package:cash_flow/domain/models/debt.dart';
+import 'package:cash_flow/domain/models/wallet_transfer.dart';
 
-/// RFC 4180 CSV encoder/decoder for [CashEntry] with embedded Base64 photos.
+/// What a backup file holds. [payments] are kept apart from [debts], each with
+/// the id of its loan, so a payment can join a loan that is already stored.
+typedef BackupData = ({
+  List<CashEntry> entries,
+  List<WalletTransfer> transfers,
+  List<Debt> debts,
+  List<({String debtId, DebtPayment payment})> payments,
+  Map<String, int> adjustments,
+});
+
+/// RFC 4180 CSV encoder/decoder for a backup: transactions with embedded
+/// Base64 photos, then transfers, loans, repayments and balance corrections.
+///
+/// The latter are told apart by `type`. Their `title` stays empty, which makes
+/// app versions that do not know them skip the row, and so does
+/// `signed_amount`, which keeps a spreadsheet sum of it true.
 abstract final class CashEntryCsv {
   static const _header =
       'id,title,amount,signed_amount,type,category,wallet,tags,'
       'occurred_at,location_name,latitude,longitude,maps_url,'
-      'photo_count,photo_paths,photos_base64,source,is_pending,note';
+      'photo_count,photo_paths,photos_base64,source,is_pending,note,'
+      'to_wallet,person,due_date,debt_id';
 
-  /// Exports [entries] to CSV, embedding existing local photos as Base64.
-  static String export(List<CashEntry> entries) {
+  static const _transfer = 'transfer';
+  static const _payment = 'debt_payment';
+  static const _adjustment = 'wallet_adjustment';
+  static const _debtTypes = {
+    'debt_lent': DebtDirection.lent,
+    'debt_borrowed': DebtDirection.borrowed,
+  };
+
+  /// Exports everything to CSV, embedding existing local photos as Base64.
+  static String export(
+    List<CashEntry> entries, {
+    List<WalletTransfer> transfers = const [],
+    List<Debt> debts = const [],
+    Map<String, int> adjustments = const {},
+  }) {
     final buffer = StringBuffer('$_header\n');
     for (final e in entries) {
       final mapsUrl = e.hasLocation
@@ -40,16 +71,76 @@ abstract final class CashEntryCsv {
         e.source.name,
         e.isPending.toString(),
         e.note ?? '',
+        '',
+        '',
+        '',
+        '',
       ];
       buffer.writeln(cells.map(_escapeCell).join(','));
+    }
+
+    final columns = _header.split(',');
+    void addRow(Map<String, String?> cells) => buffer.writeln(
+      columns.map((name) => _escapeCell(cells[name] ?? '')).join(','),
+    );
+    for (final t in transfers) {
+      addRow({
+        'id': t.id,
+        'type': _transfer,
+        'amount': '${t.amount}',
+        'wallet': t.fromWallet,
+        'to_wallet': t.toWallet,
+        'occurred_at': t.occurredAt.toUtc().toIso8601String(),
+        'note': t.note,
+      });
+    }
+    for (final d in debts) {
+      addRow({
+        'id': d.id,
+        'type': _debtTypes.entries
+            .firstWhere((e) => e.value == d.direction)
+            .key,
+        'amount': '${d.amount}',
+        'wallet': d.walletName,
+        'person': d.person,
+        'occurred_at': d.startedAt.toUtc().toIso8601String(),
+        'due_date': d.dueDate?.toIso8601String().substring(0, 10),
+        'note': d.note,
+      });
+      for (final p in d.payments) {
+        addRow({
+          'id': p.id,
+          'type': _payment,
+          'amount': '${p.amount}',
+          'wallet': p.walletName,
+          'person': d.person,
+          'occurred_at': p.paidAt.toUtc().toIso8601String(),
+          'debt_id': d.id,
+        });
+      }
+    }
+    for (final MapEntry(key: wallet, value: amount) in adjustments.entries) {
+      addRow({'type': _adjustment, 'amount': '$amount', 'wallet': wallet});
     }
     return buffer.toString();
   }
 
   /// Parses CSV exported by [export], restoring Base64 photos into [photoOutputDir].
-  static List<CashEntry> parse(String csv, {String? photoOutputDir}) {
+  static BackupData parse(String csv, {String? photoOutputDir}) {
+    final result = <CashEntry>[];
+    final transfers = <WalletTransfer>[];
+    final debts = <Debt>[];
+    final payments = <({String debtId, DebtPayment payment})>[];
+    final adjustments = <String, int>{};
+    final backup = (
+      entries: result,
+      transfers: transfers,
+      debts: debts,
+      payments: payments,
+      adjustments: adjustments,
+    );
     final rows = _parseRows(csv);
-    if (rows.length < 2) return const [];
+    if (rows.length < 2) return backup;
 
     final header = rows.first
         .map((h) => h.replaceFirst('\uFEFF', '').trim())
@@ -58,7 +149,7 @@ abstract final class CashEntryCsv {
       for (var i = 0; i < header.length; i++) header[i]: i,
     };
     if (!col.containsKey('title') || !col.containsKey('amount')) {
-      return const [];
+      return backup;
     }
 
     String cell(List<String> row, String name) {
@@ -67,12 +158,82 @@ abstract final class CashEntryCsv {
       return row[idx];
     }
 
-    final result = <CashEntry>[];
+    /// Reads a row that is not a transaction; false when it is one.
+    bool readOther(List<String> row) {
+      String? text(String name) {
+        final value = cell(row, name).trim();
+        return value.isEmpty ? null : value;
+      }
+
+      final type = text('type');
+      final direction = _debtTypes[type];
+      if (type != _transfer &&
+          type != _payment &&
+          type != _adjustment &&
+          direction == null) {
+        return false;
+      }
+      final amount = int.tryParse(text('amount') ?? '');
+      final wallet = text('wallet');
+      if (amount == null) return true;
+      if (type == _adjustment) {
+        if (wallet != null) adjustments[wallet] = amount;
+        return true;
+      }
+      final id = text('id');
+      final at = DateTime.tryParse(text('occurred_at') ?? '')?.toLocal();
+      if (id == null || at == null || amount <= 0) return true;
+      final note = cell(row, 'note');
+      if (type == _transfer) {
+        final to = text('to_wallet');
+        if (wallet == null || to == null || wallet == to) return true;
+        transfers.add(
+          WalletTransfer(
+            id: id,
+            fromWallet: wallet,
+            toWallet: to,
+            amount: amount,
+            occurredAt: at,
+            note: note.isEmpty ? null : note,
+          ),
+        );
+      } else if (type == _payment) {
+        final debtId = text('debt_id');
+        if (debtId == null) return true;
+        payments.add((
+          debtId: debtId,
+          payment: DebtPayment(
+            id: id,
+            amount: amount,
+            paidAt: at,
+            walletName: wallet,
+          ),
+        ));
+      } else {
+        final person = text('person');
+        if (person == null) return true;
+        debts.add(
+          Debt(
+            id: id,
+            person: person,
+            direction: direction!,
+            amount: amount,
+            startedAt: at,
+            dueDate: DateTime.tryParse(text('due_date') ?? ''),
+            walletName: wallet,
+            note: note.isEmpty ? null : note,
+          ),
+        );
+      }
+      return true;
+    }
+
     for (var r = 1; r < rows.length; r++) {
       final row = rows[r];
       if (row.isEmpty || (row.length == 1 && row.first.trim().isEmpty)) {
         continue;
       }
+      if (readOther(row)) continue;
       final title = cell(row, 'title').trim();
       final amount = int.tryParse(cell(row, 'amount').trim());
       if (title.isEmpty || amount == null || amount < 0) continue;
@@ -148,7 +309,7 @@ abstract final class CashEntryCsv {
         ),
       );
     }
-    return result;
+    return backup;
   }
 
   static String _encodePhotosBase64(List<String> photoPaths) {
@@ -179,7 +340,10 @@ abstract final class CashEntryCsv {
     required String entryId,
     required String? photoOutputDir,
   }) {
-    if (kIsWeb || raw.isEmpty || photoOutputDir == null || photoOutputDir.isEmpty) {
+    if (kIsWeb ||
+        raw.isEmpty ||
+        photoOutputDir == null ||
+        photoOutputDir.isEmpty) {
       return const [];
     }
     final dir = Directory(photoOutputDir);
@@ -194,7 +358,10 @@ abstract final class CashEntryCsv {
       if (token.isEmpty) continue;
       final colonIdx = token.indexOf(':');
       final ext = colonIdx > 0 && colonIdx <= 6
-          ? token.substring(0, colonIdx).replaceAll(RegExp(r'[^a-zA-Z0-9]'), '').ifEmpty('jpg')
+          ? token
+                .substring(0, colonIdx)
+                .replaceAll(RegExp(r'[^a-zA-Z0-9]'), '')
+                .ifEmpty('jpg')
           : 'jpg';
       final b64 = colonIdx > 0 && colonIdx <= 6
           ? token.substring(colonIdx + 1)
@@ -213,7 +380,8 @@ abstract final class CashEntryCsv {
   }
 
   static String _escapeCell(String value) {
-    final needsQuote = value.contains(',') ||
+    final needsQuote =
+        value.contains(',') ||
         value.contains('"') ||
         value.contains('\n') ||
         value.contains('\r');

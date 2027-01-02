@@ -1,11 +1,11 @@
 {
-    "name": "cash_flow",
-    "short_name": "cash_flow",
+    "name": "CashFlow",
+    "short_name": "CashFlow",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#1E2357",
+    "theme_color": "#1E2357",
+    "description": "Quản lý thu chi cá nhân & ví thông minh.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

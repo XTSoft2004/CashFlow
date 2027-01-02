@@ -334,9 +334,9 @@ abstract final class VietQrImageGenerator {
     DateTime? createdAt,
   }) async {
     if (rawPayload.trim().isEmpty) return null;
-    final qrCode = QrCode(
-      payload: QrPayload.fromString(rawPayload),
-      errorCorrectLevel: QrErrorCorrectLevel.medium,
+    final qrCode = QrCode.fromData(
+      data: rawPayload,
+      errorCorrectLevel: QrErrorCorrectLevel.M,
     );
     final qrImage = QrImage(qrCode);
     final moduleCount = qrImage.moduleCount;
@@ -353,7 +353,7 @@ abstract final class VietQrImageGenerator {
     final recorder = ui.PictureRecorder();
     final canvas = ui.Canvas(recorder);
 
-    // 1. Soft mint-pastel background so thumbnails stand out in Gallery.
+    // 1. Rice-paper background so thumbnails stand out in Gallery.
     final bgRect = ui.Rect.fromLTWH(0, 0, cardWidth, cardHeight);
     canvas.drawRect(
       bgRect,
@@ -361,11 +361,11 @@ abstract final class VietQrImageGenerator {
         ..shader = ui.Gradient.linear(
           ui.Offset.zero,
           ui.Offset(cardWidth, cardHeight),
-          const [ui.Color(0xFFE5F8EF), ui.Color(0xFFF3FBF7)],
+          const [ui.Color(0xFFFBF5E6), ui.Color(0xFFFFF1D6)],
         ),
     );
 
-    // 2. Cute inner white rounded card.
+    // 2. White card with the carved indigo frame.
     const outerPad = 24.0;
     final innerRect = ui.RRect.fromRectAndRadius(
       ui.Rect.fromLTWH(
@@ -383,12 +383,12 @@ abstract final class VietQrImageGenerator {
     canvas.drawRRect(
       innerRect,
       ui.Paint()
-        ..color = const ui.Color(0xFFB7E7D2)
+        ..color = const ui.Color(0xFF1E2357)
         ..style = ui.PaintingStyle.stroke
         ..strokeWidth = 3,
     );
 
-    // 3. Top header row: cute CashFlow/Bank pill + timestamp badge.
+    // 3. Top header row: CashFlow/Bank pill + timestamp badge.
     final headerLabel = (bankName != null && bankName.trim().isNotEmpty)
         ? 'CashFlow · ${bankName.trim()}'
         : 'CashFlow · VietQR';
@@ -398,8 +398,8 @@ abstract final class VietQrImageGenerator {
       left: outerPad + 22,
       top: topY,
       text: headerLabel,
-      bgColor: const ui.Color(0xFFDCF6EA),
-      textColor: const ui.Color(0xFF0B7A54),
+      bgColor: const ui.Color(0xFF1E2357),
+      textColor: const ui.Color(0xFFFFF8EA),
       fontSize: 22,
       fontWeight: ui.FontWeight.w700,
     );
@@ -408,8 +408,8 @@ abstract final class VietQrImageGenerator {
       right: cardWidth - outerPad - 22,
       top: topY,
       text: timeText,
-      bgColor: const ui.Color(0xFFFFEFE6),
-      textColor: const ui.Color(0xFFC85A2B),
+      bgColor: const ui.Color(0xFFFFE2A0),
+      textColor: const ui.Color(0xFF1E2357),
       fontSize: 22,
       fontWeight: ui.FontWeight.w700,
     );
@@ -434,11 +434,11 @@ abstract final class VietQrImageGenerator {
         ..isAntiAlias = false,
     );
 
-    // Cute emerald corner brackets around the outside of the quiet zone.
+    // Gold corner brackets around the outside of the quiet zone.
     _drawCornerBrackets(
       canvas,
       ui.Rect.fromLTWH(qrLeft - 6, qrTop - 6, qrBoxPx + 12, qrBoxPx + 12),
-      const ui.Color(0xFF10A372),
+      const ui.Color(0xFFF2A71B),
     );
 
     final fgPaint = ui.Paint()
@@ -476,7 +476,7 @@ abstract final class VietQrImageGenerator {
       top: qrTop + qrBoxPx + 18,
       maxWidth: cardWidth - outerPad * 2 - 36,
       text: footerText,
-      color: const ui.Color(0xFF163529),
+      color: const ui.Color(0xFF1E2357),
       fontSize: 22,
       fontWeight: ui.FontWeight.w700,
     );

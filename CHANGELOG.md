@@ -5,6 +5,45 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Conv
 
 ## [Unreleased]
 
+### Commit: `feat(backup): transfers, loans and balance corrections in the CSV`
+- **Backup**: the CSV export also holds wallet transfers, loans, repayments and balance corrections, in rows told apart by `type` with four new columns (`to_wallet`, `person`, `due_date`, `debt_id`). Importing skips what is already stored, and after "clear all transactions" ties kept loans to their wallets again. Older backup files still import; older app versions skip the new rows.
+
+### Commit: `feat(voice): voice entry from the add sheet`
+- **Voice**: "Nhập bằng giọng nói" in the add sheet opens the speech input so far reachable only from the home-screen widget, and says so when the device has none.
+- **Fix**: `CashFlowMapView` redraws on resume; it stayed black after the speech dialog had covered the app.
+- **Fix**: spoken amounts such as "45.000 đồng", "1.500.000 đồng", "2 triệu rưỡi" and "2 triệu 500 nghìn" are read in full.
+
+### Commit: `feat(debt): loan book with part payments and due-date reminders`
+- **Debt**: `DebtBookScreen` (who owes the user, whom the user owes, settled loans), form, part payments, detail. Opened from the add sheet, Settings, a dashboard card shown only while a loan is open, and the reminder itself.
+- **Data**: `Debt` + `DebtPayment` + `DebtRepository`, tables `debts` and `debt_payments` (database version 5). Loans and payments move the chosen wallet's balance, or none; income, expense, budgets and reports ignore them. Clearing all transactions keeps the loans but detaches them from wallets. Included in the CSV backup.
+- **Ledger**: loans and repayments (`DebtMove`) appear in the Giao dịch list and calendar, where a hand-and-coins mark flags their day. They follow the wallet, amount, date and search filters, never add to Thu or Chi, and open the loan when tapped. `LedgerMoveRow` is shared with transfers.
+- **Android**: `DebtReminders.kt` sets inexact alarms for about 09:00 the day before and on the due date, restores them after a restart, and follows the "hide amounts in notifications" setting. A tapped reminder waits for the biometric lock.
+
+### Commit: `feat(calendar): show the chosen day under a compact month grid`
+- **Calendar**: fixed-height cells hold the day number, spending and income; empty days stay plain; colour legend added. A day with a photo shows it uncovered above the amounts. The chosen day's entries and transfers are listed under the grid instead of in a bottom sheet. Before any tap it shows today, or the latest active day of another month.
+- **Fix**: pending entries no longer count in calendar day amounts, matching the month totals.
+
+### Commit: `feat(transfer): move money between wallets`
+- **Transfer**: third option in the add sheet opens `TransferSheet` (route with swap button, balance preview, quick amounts, note, recent transfers with delete).
+- **Data**: `WalletTransfer` + `WalletTransferRepository`, table `wallet_transfers` (database version 4). Transfers show in the Giao dịch tab (by day and calendar, with filters, detail and swipe to delete). They shift wallet balances only; income, expense, budgets and reports ignore them. Included in the CSV backup.
+
+### Commit: `feat(settings): edit a wallet's balance from its card`
+- **Settings**: tapping a wallet card (pencil, in place of the auto-sync bolt) sets its balance. The difference is stored per wallet name (`walletAdjustments`), not as a transaction, so reports are unchanged; "Xoá toàn bộ giao dịch" clears it. Included in the CSV backup.
+
+### Commit: `feat(settings): switch for saving the location of each transaction`
+- **Settings**: `saveLocation` (default on) under "Bảo mật & Quyền riêng tư"; off means new manual and auto-recorded transactions carry no location and GPS is not read. Existing transactions keep theirs, and one transaction can still opt in from the add sheet.
+
+### Commit: `feat(ui): woodblock redesign with the Ốc hermit-crab mascot`
+- **Theme**: indigo/gold/vermilion palette on rice paper, carved outlines (`AppStroke`), Bricolage Grotesque font (OFL).
+- **Mascot**: 27 poses, 20 four-frame motions, 6 wallet shells, 50 icons; `OcMascot`, `OcMotionPlayer`, `OcReaction`, `LoadErrorState`.
+- **Screens**: dashboard hero with budget mood, shell add button, splash, lock, permissions, QR scanner, calendar, filters, settings, auto sync, import review.
+- **Behaviour**: once a month, celebrates when last month stayed within the budget (`claimBudgetCelebration`).
+- **Native**: adaptive/monochrome launcher icon, indigo launch screens, notification icon, home-widget colours, web manifest.
+- **Fix**: lock screen referenced a missing logo asset.
+- **Fix (map)**: removed the 3 s probe and the CARTO raster fallback (now needs an API key); OpenFreeMap loads directly, with a plain ground and pins when it cannot load within 15 s.
+- **Fix (categories)**: `CategoryStyleScope` applies the user's category colour and icon in charts, lists, maps and recurring schedules.
+- **Tooling**: `tool/demo_main.dart` opens the app with sample data in an empty database.
+
 ### Commit: `fix(ui,a11y): WCAG AA contrast, >=48dp tap targets, and 320x568 @ 2.0x textScale overflow hardening`
 - **Audit**: Ran `flutter_a11y_agent` + `impeccable` + `unslop` + `flutter-adaptive-ui` review across all UI files.
 - **Contrast (`lib/core/theme/app_colors.dart`)**: Adjusted `income` (`#007A5A`), `expense` (`#C81E2B`), `warning` (`#B45309`), `heroBarAlert` (`#FF8A93`), and category colors to meet WCAG AA >= 4.5:1 contrast.

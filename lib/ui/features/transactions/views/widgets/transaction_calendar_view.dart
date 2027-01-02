@@ -1,19 +1,21 @@
-import 'dart:io';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:cash_flow/core/theme/app_colors.dart';
 import 'package:cash_flow/core/theme/app_tokens.dart';
-import 'package:cash_flow/core/utils/currency_formatter.dart';
 import 'package:cash_flow/domain/models/cash_entry.dart';
+import 'package:cash_flow/domain/models/debt.dart';
+import 'package:cash_flow/domain/models/wallet_transfer.dart';
 import 'package:cash_flow/ui/components/atoms/app_gap.dart';
+import 'package:cash_flow/ui/components/atoms/oc_mascot.dart';
 import 'package:cash_flow/ui/components/molecules/app_dialog.dart';
-import 'package:cash_flow/ui/components/organisms/cashflow_sheet_header.dart';
 import 'package:cash_flow/ui/features/dashboard/views/widgets/cash_entry_list_item.dart';
+import 'package:cash_flow/ui/features/debt/views/widgets/debt_move_list_item.dart';
+import 'package:cash_flow/ui/features/transactions/view_models/transactions_view_model.dart';
+import 'package:cash_flow/ui/features/transactions/views/widgets/calendar_day_cell.dart';
+import 'package:cash_flow/ui/features/transactions/views/widgets/calendar_day_header.dart';
+import 'package:cash_flow/ui/features/transfer/views/widgets/transfer_list_item.dart';
 
-/// Editorial monthly calendar view with interactive directional swipe,
-/// spending-tier heatmap cells, photo tiles, interactive tier filter,
-/// and a detailed selected-day ledger sheet.
+/// Month grid with the selected day's ledger right under it.
 class TransactionCalendarView extends StatefulWidget {
   const TransactionCalendarView({
     super.key,
@@ -23,6 +25,11 @@ class TransactionCalendarView extends StatefulWidget {
     required this.onSelectDay,
     required this.onChangeMonth,
     required this.onDeleteEntry,
+    required this.transfers,
+    required this.onTapTransfer,
+    required this.onDeleteTransfer,
+    required this.debtMoves,
+    required this.onTapDebt,
     this.onPickMonth,
     this.onTapEntry,
   });
@@ -34,6 +41,11 @@ class TransactionCalendarView extends StatefulWidget {
   final ValueChanged<int> onChangeMonth;
   final ValueChanged<DateTime>? onPickMonth;
   final ValueChanged<String> onDeleteEntry;
+  final List<WalletTransfer> transfers;
+  final ValueChanged<WalletTransfer> onTapTransfer;
+  final ValueChanged<String> onDeleteTransfer;
+  final List<DebtMove> debtMoves;
+  final ValueChanged<DebtMove> onTapDebt;
   final ValueChanged<CashEntry>? onTapEntry;
 
   @override
@@ -46,7 +58,8 @@ class _TransactionCalendarViewState extends State<TransactionCalendarView> {
 
   late final PageController _pageController;
   late int _lastReportedPage;
-  int _slideDirection = 1;
+
+  final GlobalKey _dayHeaderKey = GlobalKey();
 
   int _pageForMonth(DateTime m) => (m.year - _baseYear) * 12 + (m.month - 1);
 
@@ -69,11 +82,7 @@ class _TransactionCalendarViewState extends State<TransactionCalendarView> {
   @override
   void didUpdateWidget(covariant TransactionCalendarView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final oldKey = _pageForMonth(oldWidget.focusedMonth);
     final newKey = _pageForMonth(widget.focusedMonth);
-    if (newKey != oldKey) {
-      _slideDirection = newKey > oldKey ? 1 : -1;
-    }
     if (newKey != _lastReportedPage && _pageController.hasClients) {
       final distance = (newKey - _lastReportedPage).abs();
       _lastReportedPage = newKey;
@@ -91,9 +100,6 @@ class _TransactionCalendarViewState extends State<TransactionCalendarView> {
 
   void _triggerMonthChange(int delta) {
     if (delta == 0) return;
-    setState(() {
-      _slideDirection = delta > 0 ? 1 : -1;
-    });
     widget.onChangeMonth(delta);
   }
 
@@ -107,414 +113,367 @@ class _TransactionCalendarViewState extends State<TransactionCalendarView> {
     }
   }
 
-  Future<void> _openDayTransactionsSheet(
-    BuildContext context,
-    DateTime date,
-    List<CashEntry> dayEntries,
-  ) async {
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: false,
-      builder: (sheetCtx) {
-        final dayIncome = dayEntries
-            .where((e) => e.type == CashEntryType.income)
-            .fold<int>(0, (s, e) => s + e.amount);
-        final dayExpense = dayEntries
-            .where((e) => e.type == CashEntryType.expense)
-            .fold<int>(0, (s, e) => s + e.amount);
-        final dayNet = dayIncome - dayExpense;
-        final netPrefix = dayNet > 0 ? '+' : '';
+  /// The tapped day; before any tap, today or the month's latest active day.
+  DateTime? get _shownDay {
+    final month = widget.focusedMonth;
+    bool inMonth(DateTime? d) =>
+        d != null && d.year == month.year && d.month == month.month;
+    if (inMonth(widget.selectedDay)) return widget.selectedDay;
+    final now = DateTime.now();
+    if (inMonth(now)) return now;
+    final days = [
+      if (widget.entries.isNotEmpty) widget.entries.first.occurredAt,
+      if (widget.transfers.isNotEmpty) widget.transfers.first.occurredAt,
+      if (widget.debtMoves.isNotEmpty) widget.debtMoves.first.occurredAt,
+    ]..sort();
+    return days.lastOrNull;
+  }
 
-        return SafeArea(
-          top: false,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxHeight: MediaQuery.sizeOf(sheetCtx).height * 0.80,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                CashFlowSheetHeader(
-                  title: 'Ngày ${date.day}/${date.month}/${date.year}',
-                  subtitle: dayEntries.isEmpty
-                      ? 'Không có giao dịch'
-                      : '${dayEntries.length} khoản · $netPrefix${CurrencyFormatter.formatVnd(dayNet)}',
-                ),
-                if (dayEntries.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      AppSpacing.md,
-                      AppSpacing.sm,
-                      AppSpacing.md,
-                      AppSpacing.xs,
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: _DaySheetMiniStat(
-                            label: 'Thu',
-                            value: '+${CurrencyFormatter.formatVnd(dayIncome)}',
-                            color: AppColors.incomeFor(sheetCtx),
-                          ),
-                        ),
-                        const SizedBox(width: AppSpacing.xs),
-                        Expanded(
-                          child: _DaySheetMiniStat(
-                            label: 'Chi',
-                            value:
-                                '-${CurrencyFormatter.formatVnd(dayExpense)}',
-                            color: AppColors.expenseFor(sheetCtx),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                Flexible(
-                  child: dayEntries.isEmpty
-                      ? Padding(
-                          padding: const EdgeInsets.all(AppSpacing.lg),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                LucideIcons.calendarOff,
-                                size: 28,
-                                color: Theme.of(
-                                  sheetCtx,
-                                ).colorScheme.onSurfaceVariant,
-                              ),
-                              const AppGap.xs(),
-                              Text(
-                                'Không có giao dịch nào trong ngày này',
-                                style: Theme.of(sheetCtx)
-                                    .textTheme
-                                    .bodyMedium
-                                    ?.copyWith(
-                                      color: Theme.of(
-                                        sheetCtx,
-                                      ).colorScheme.onSurfaceVariant,
-                                    ),
-                              ),
-                            ],
-                          ),
-                        )
-                      : ListView.builder(
-                          shrinkWrap: true,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.md,
-                            vertical: AppSpacing.xs,
-                          ),
-                          itemCount: dayEntries.length,
-                          itemBuilder: (_, idx) {
-                            final e = dayEntries[idx];
-                            return CashEntryListItem(
-                              key: ValueKey(e.id),
-                              entry: e,
-                              showTimeInsteadOfDate: true,
-                              showBottomDivider: idx < dayEntries.length - 1,
-                              onTap: widget.onTapEntry == null
-                                  ? null
-                                  : () {
-                                      Navigator.of(sheetCtx).pop();
-                                      widget.onTapEntry!(e);
-                                    },
-                              onDelete: () {
-                                widget.onDeleteEntry(e.id);
-                                Navigator.of(sheetCtx).pop();
-                              },
-                            );
-                          },
-                        ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
+  void _selectDay(DateTime day) {
+    widget.onSelectDay(day);
+    // On a short screen the ledger starts below the fold: bring it into view.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final header = _dayHeaderKey.currentContext;
+      if (header == null || !header.mounted) return;
+      Scrollable.ensureVisible(
+        header,
+        duration: AppDurations.normal,
+        curve: Curves.easeOutCubic,
+        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+      );
+    });
+  }
+
+  bool _onPageSettled(ScrollEndNotification notification) {
+    if (notification.depth != 0 || !_pageController.hasClients) return false;
+    final page = _pageController.page?.round() ?? _lastReportedPage;
+    if (page != _lastReportedPage) {
+      final delta = page - _lastReportedPage;
+      _lastReportedPage = page;
+      widget.onChangeMonth(delta);
+    }
+    return false;
   }
 
   @override
   Widget build(BuildContext context) {
-    final focusedMonth = widget.focusedMonth;
-    final selectedDay = widget.selectedDay;
-    final textTheme = Theme.of(context).textTheme;
-    final borderColor = AppColors.borderFor(context);
-    final softBg = AppColors.softSurfaceFor(context);
+    final month = widget.focusedMonth;
     final now = DateTime.now();
-    final isCurrentMonth =
-        focusedMonth.year == now.year && focusedMonth.month == now.month;
+    final shownDay = _shownDay;
+    final entriesByDay = <int, List<CashEntry>>{};
+    for (final e in widget.entries) {
+      entriesByDay.putIfAbsent(e.occurredAt.day, () => []).add(e);
+    }
+    final transfersByDay = <int, List<WalletTransfer>>{};
+    for (final t in widget.transfers) {
+      transfersByDay.putIfAbsent(t.occurredAt.day, () => []).add(t);
+    }
+    final debtsByDay = <int, List<DebtMove>>{};
+    for (final m in widget.debtMoves) {
+      debtsByDay.putIfAbsent(m.occurredAt.day, () => []).add(m);
+    }
+    final dayEntries = entriesByDay[shownDay?.day] ?? const <CashEntry>[];
+    final items = mergeLedger(
+      dayEntries,
+      transfersByDay[shownDay?.day] ?? const [],
+      debtsByDay[shownDay?.day] ?? const [],
+    );
+    final totals = dayTotals(dayEntries);
+    final cellHeight =
+        56 * MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.4);
+    final rows = _MonthGrid.rowsIn(month);
 
-    final isLight = Theme.of(context).brightness == Brightness.light;
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final isLargeText = MediaQuery.textScalerOf(context).scale(1) > 1.3;
-        final availableForGrid = constraints.maxHeight - 122.0;
-        final needsScroll = isLargeText || availableForGrid < 240.0;
-        final gridHeight = needsScroll ? 342.0 : availableForGrid;
-
-        Widget buildMonthPage(DateTime pageMonth) {
-          final daysInMonth = DateUtils.getDaysInMonth(
-            pageMonth.year,
-            pageMonth.month,
-          );
-          final firstWeekday =
-              DateTime(pageMonth.year, pageMonth.month, 1).weekday;
-          final leadingEmpty = firstWeekday - 1;
-          final totalCells = leadingEmpty + daysInMonth;
-          final rowCount = (totalCells / 7).ceil();
-          final entriesByDay = <int, List<CashEntry>>{};
-          for (final e in widget.entries) {
-            if (e.occurredAt.year == pageMonth.year &&
-                e.occurredAt.month == pageMonth.month) {
-              entriesByDay.putIfAbsent(e.occurredAt.day, () => []).add(e);
-            }
-          }
-
-          final rawExtent = rowCount > 0
-              ? (gridHeight - (rowCount - 1) * 6) / rowCount
-              : 56.0;
-          final cellExtent = needsScroll
-              ? 52.0
-              : rawExtent.clamp(44.0, 82.0);
-
-          return RepaintBoundary(
-            child: GridView.builder(
-              key: ValueKey('${pageMonth.year}-${pageMonth.month}'),
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 7,
-                mainAxisSpacing: 6,
-                crossAxisSpacing: 6,
-                mainAxisExtent: cellExtent,
-              ),
-              itemCount: rowCount * 7,
-              itemBuilder: (context, index) {
-                if (index < leadingEmpty || index >= totalCells) {
-                  return const SizedBox.shrink();
-                }
-                final dayNum = index - leadingEmpty + 1;
-                final date = DateTime(pageMonth.year, pageMonth.month, dayNum);
-                final dayEntries = entriesByDay[dayNum] ?? const <CashEntry>[];
-                final isSelected = selectedDay != null &&
-                    selectedDay.year == date.year &&
-                    selectedDay.month == date.month &&
-                    selectedDay.day == date.day;
-                final isToday = now.year == date.year &&
-                    now.month == date.month &&
-                    now.day == date.day;
-
-                return _CalendarDayCell(
-                  dayNumber: dayNum,
-                  dayEntries: dayEntries,
-                  isSelected: isSelected,
-                  isToday: isToday,
-                  onTap: () {
-                    widget.onSelectDay(date);
-                    _openDayTransactionsSheet(context, date, dayEntries);
-                  },
-                );
-              },
-            ),
-          );
-        }
-
-        final calendarCard = Container(
-          padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm + 2),
-          decoration: BoxDecoration(
-            color: AppColors.lightCard,
-            borderRadius: BorderRadius.circular(AppRadius.xl),
-            border: Border.all(color: borderColor),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: isLight ? 0.04 : 0.18),
-                blurRadius: 14,
-                offset: const Offset(0, 4),
-              ),
-            ],
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // Month navigation bar
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.sm + 2,
-                ),
-                child: Row(
-                  children: [
-                  _MonthNavButton(
-                    icon: LucideIcons.chevronLeft,
-                    tooltip: 'Tháng trước',
-                    onTap: () => _triggerMonthChange(-1),
-                  ),
-                  Expanded(
-                    child: Center(
-                      child: InkWell(
-                        onTap: widget.onPickMonth == null
-                            ? null
-                            : () => _openMonthPicker(context),
-                        borderRadius: AppRadius.chip,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.sm,
-                            vertical: 6,
-                          ),
-                          decoration: BoxDecoration(
-                            color: softBg,
-                            borderRadius: AppRadius.chip,
-                            border: Border.all(color: borderColor),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Flexible(
-                                child: AnimatedSwitcher(
-                                  duration: AppDurations.fast,
-                                  transitionBuilder: (child, anim) =>
-                                      FadeTransition(
-                                    opacity: anim,
-                                    child: SlideTransition(
-                                      position: Tween<Offset>(
-                                        begin: Offset(
-                                          0,
-                                          0.25 * _slideDirection,
-                                        ),
-                                        end: Offset.zero,
-                                      ).animate(anim),
-                                      child: child,
-                                    ),
-                                  ),
-                                  child: FittedBox(
-                                    key: ValueKey(
-                                      'title-${focusedMonth.year}-${focusedMonth.month}',
-                                    ),
-                                    fit: BoxFit.scaleDown,
-                                    child: Text(
-                                      'Tháng ${focusedMonth.month}/${focusedMonth.year}',
-                                      maxLines: 1,
-                                      style: textTheme.titleSmall?.copyWith(
-                                        fontWeight: FontWeight.w700,
-                                        fontFeatures: const [
-                                          FontFeature.tabularFigures(),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              if (widget.onPickMonth != null) ...[
-                                const SizedBox(width: 4),
-                                const Icon(
-                                  LucideIcons.chevronDown,
-                                  size: 15,
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  if (!isCurrentMonth && widget.onPickMonth != null) ...[
-                    TextButton(
-                      onPressed: () =>
-                          widget.onPickMonth!(DateTime(now.year, now.month)),
-                      style: TextButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        minimumSize: Size.zero,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.xs,
-                          vertical: 6,
-                        ),
-                      ),
-                      child: const Text('Hôm nay'),
-                    ),
-                    const SizedBox(width: 2),
-                  ],
-                  _MonthNavButton(
-                    icon: LucideIcons.chevronRight,
-                    tooltip: 'Tháng sau',
-                    onTap: () => _triggerMonthChange(1),
-                  ),
-                  ],
-                ),
-              ),
-              const AppGap.sm(),
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: AppSpacing.sm + 2),
-                child: _WeekdayHeader(),
-              ),
-              const SizedBox(height: 6),
-              SizedBox(
-                height: gridHeight,
-                child: NotificationListener<ScrollEndNotification>(
-                  onNotification: (notification) {
-                    if (notification.depth != 0 || !_pageController.hasClients) {
-                      return false;
-                    }
-                    final settledPage =
-                        _pageController.page?.round() ?? _lastReportedPage;
-                    if (settledPage != _lastReportedPage) {
-                      final delta = settledPage - _lastReportedPage;
-                      _lastReportedPage = settledPage;
-                      setState(() {
-                        _slideDirection = delta > 0 ? 1 : -1;
-                      });
-                      widget.onChangeMonth(delta);
-                    }
-                    return false;
-                  },
-                  child: PageView.builder(
-                    controller: _pageController,
-                    physics: const BouncingScrollPhysics(
-                      parent: PageScrollPhysics(),
-                    ),
-                    itemBuilder: (context, page) => Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.sm + 2,
-                      ),
-                      child: buildMonthPage(_monthForPage(page)),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        );
-
-        if (needsScroll) {
-          return SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.md,
-              AppSpacing.xs,
-              AppSpacing.md,
-              AppSpacing.md,
-            ),
-            child: calendarCard,
-          );
-        }
-
-        return Padding(
+    return CustomScrollView(
+      slivers: [
+        SliverPadding(
           padding: const EdgeInsets.fromLTRB(
             AppSpacing.sm,
             AppSpacing.xs,
             AppSpacing.sm,
-            AppSpacing.sm,
+            AppSpacing.md,
           ),
-          child: SizedBox(
-            width: double.infinity,
-            child: calendarCard,
+          sliver: SliverToBoxAdapter(
+            child: Container(
+              padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+              decoration: BoxDecoration(
+                color: AppColors.lightCard,
+                borderRadius: AppRadius.card,
+                border: Border.all(
+                  color: AppColors.ink,
+                  width: AppStroke.carved,
+                ),
+              ),
+              child: Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.sm,
+                    ),
+                    child: Row(
+                      children: [
+                        _MonthNavButton(
+                          icon: LucideIcons.chevronLeft,
+                          tooltip: 'Tháng trước',
+                          onTap: () => _triggerMonthChange(-1),
+                        ),
+                        Expanded(
+                          flex: 2,
+                          child: _MonthTitle(
+                            month: month,
+                            onTap: widget.onPickMonth == null
+                                ? null
+                                : () => _openMonthPicker(context),
+                          ),
+                        ),
+                        if (widget.onPickMonth != null &&
+                            (month.year != now.year ||
+                                month.month != now.month))
+                          Expanded(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerRight,
+                              child: TextButton(
+                                onPressed: () => widget.onPickMonth!(
+                                  DateTime(now.year, now.month),
+                                ),
+                                style: TextButton.styleFrom(
+                                  minimumSize: const Size(0, 40),
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                ),
+                                child: const Text('Hôm nay'),
+                              ),
+                            ),
+                          ),
+                        _MonthNavButton(
+                          icon: LucideIcons.chevronRight,
+                          tooltip: 'Tháng sau',
+                          onTap: () => _triggerMonthChange(1),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const AppGap.sm(),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+                    child: _WeekdayHeader(),
+                  ),
+                  const AppGap.xxs(),
+                  AnimatedContainer(
+                    duration: AppDurations.normal,
+                    curve: Curves.easeOutCubic,
+                    height:
+                        rows * cellHeight + (rows - 1) * _MonthGrid.spacing,
+                    child: NotificationListener<ScrollEndNotification>(
+                      onNotification: _onPageSettled,
+                      child: PageView.builder(
+                        controller: _pageController,
+                        itemBuilder: (context, page) {
+                          final pageMonth = _monthForPage(page);
+                          final isFocused =
+                              page == _pageForMonth(widget.focusedMonth);
+                          return _MonthGrid(
+                            month: pageMonth,
+                            cellHeight: cellHeight,
+                            entriesByDay: isFocused ? entriesByDay : const {},
+                            transfersByDay: isFocused
+                                ? transfersByDay
+                                : const {},
+                            debtsByDay: isFocused ? debtsByDay : const {},
+                            selectedDay: isFocused ? shownDay?.day : null,
+                            onSelectDay: _selectDay,
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+                  const AppGap.sm(),
+                  const CalendarLegend(),
+                ],
+              ),
+            ),
           ),
-        );
-      },
+        ),
+        if (shownDay != null)
+          SliverPadding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+            sliver: SliverToBoxAdapter(
+              child: CalendarDayHeader(
+                key: _dayHeaderKey,
+                day: shownDay,
+                itemCount: items.length,
+                income: totals.income,
+                expense: totals.expense,
+              ),
+            ),
+          ),
+        if (items.isEmpty)
+          SliverToBoxAdapter(
+            child: _EmptyDay(
+              message: shownDay == null
+                  ? 'Tháng này chưa có khoản nào'
+                  : 'Ngày này chưa có khoản nào',
+            ),
+          )
+        else
+          SliverPadding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+            sliver: SliverList.builder(
+              itemCount: items.length,
+              itemBuilder: (context, index) {
+                final (:entry, :transfer, :debt) = items[index];
+                final showDivider = index < items.length - 1;
+                if (transfer != null) {
+                  return TransferListItem(
+                    key: ValueKey(transfer.id),
+                    transfer: transfer,
+                    showBottomDivider: showDivider,
+                    onTap: () => widget.onTapTransfer(transfer),
+                    onDelete: () => widget.onDeleteTransfer(transfer.id),
+                  );
+                }
+                if (debt != null) {
+                  return DebtMoveListItem(
+                    key: ValueKey(debt.id),
+                    move: debt,
+                    showBottomDivider: showDivider,
+                    onTap: () => widget.onTapDebt(debt),
+                  );
+                }
+                return CashEntryListItem(
+                  key: ValueKey(entry!.id),
+                  entry: entry,
+                  showTimeInsteadOfDate: true,
+                  showBottomDivider: showDivider,
+                  onTap: () => widget.onTapEntry?.call(entry),
+                  onDelete: () => widget.onDeleteEntry(entry.id),
+                );
+              },
+            ),
+          ),
+        // Clears the shell's raised add button.
+        const SliverToBoxAdapter(child: SizedBox(height: 88)),
+      ],
     );
   }
+}
+
+class _MonthGrid extends StatelessWidget {
+  const _MonthGrid({
+    required this.month,
+    required this.cellHeight,
+    required this.entriesByDay,
+    required this.transfersByDay,
+    required this.debtsByDay,
+    required this.selectedDay,
+    required this.onSelectDay,
+  });
+
+  static const double spacing = AppSpacing.xxs;
+
+  static int _leading(DateTime month) =>
+      DateTime(month.year, month.month).weekday - 1;
+
+  static int rowsIn(DateTime month) =>
+      ((_leading(month) + DateUtils.getDaysInMonth(month.year, month.month)) /
+              7)
+          .ceil();
+
+  final DateTime month;
+  final double cellHeight;
+  final Map<int, List<CashEntry>> entriesByDay;
+  final Map<int, List<WalletTransfer>> transfersByDay;
+  final Map<int, List<DebtMove>> debtsByDay;
+  final int? selectedDay;
+  final ValueChanged<DateTime> onSelectDay;
+
+  @override
+  Widget build(BuildContext context) {
+    final leading = _leading(month);
+    final now = DateTime.now();
+    final isCurrentMonth = now.year == month.year && now.month == month.month;
+    return RepaintBoundary(
+      child: GridView.builder(
+        physics: const NeverScrollableScrollPhysics(),
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 7,
+          mainAxisSpacing: spacing,
+          crossAxisSpacing: spacing,
+          mainAxisExtent: cellHeight,
+        ),
+        itemCount:
+            leading + DateUtils.getDaysInMonth(month.year, month.month),
+        itemBuilder: (context, index) {
+          if (index < leading) return const SizedBox.shrink();
+          final day = index - leading + 1;
+          return CalendarDayCell(
+            day: day,
+            entries: entriesByDay[day] ?? const [],
+            transferCount: transfersByDay[day]?.length ?? 0,
+            debtCount: debtsByDay[day]?.length ?? 0,
+            isSelected: selectedDay == day,
+            isToday: isCurrentMonth && now.day == day,
+            onTap: () => onSelectDay(DateTime(month.year, month.month, day)),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _MonthTitle extends StatelessWidget {
+  const _MonthTitle({required this.month, required this.onTap});
+
+  final DateTime month;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+    onTap: onTap,
+    borderRadius: AppRadius.chip,
+    child: Padding(
+      padding: const EdgeInsets.all(AppSpacing.xs),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Row(
+          children: [
+            Text(
+              'Tháng ${month.month}/${month.year}',
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+            if (onTap != null) ...[
+              const AppGap.xxs(),
+              const Icon(LucideIcons.chevronDown, size: 16),
+            ],
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+class _EmptyDay extends StatelessWidget {
+  const _EmptyDay({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      const OcMascot(OcPose.emptyDay, size: 112),
+      Text(
+        message,
+        textAlign: TextAlign.center,
+        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
+      ),
+    ],
+  );
 }
 
 class _MonthNavButton extends StatelessWidget {
@@ -536,8 +495,8 @@ class _MonthNavButton extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(AppRadius.md),
         child: Container(
-          width: 34,
-          height: 34,
+          width: 40,
+          height: 40,
           decoration: BoxDecoration(
             color: AppColors.softSurfaceFor(context),
             borderRadius: BorderRadius.circular(AppRadius.md),
@@ -573,306 +532,6 @@ class _WeekdayHeader extends StatelessWidget {
             ),
           )
           .toList(),
-    );
-  }
-}
-
-class _CalendarDayCell extends StatefulWidget {
-  const _CalendarDayCell({
-    required this.dayNumber,
-    required this.dayEntries,
-    required this.isSelected,
-    required this.isToday,
-    required this.onTap,
-  });
-
-  final int dayNumber;
-  final List<CashEntry> dayEntries;
-  final bool isSelected;
-  final bool isToday;
-  final VoidCallback onTap;
-
-  @override
-  State<_CalendarDayCell> createState() => _CalendarDayCellState();
-}
-
-class _CalendarDayCellState extends State<_CalendarDayCell> {
-  bool _pressed = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final isLight = Theme.of(context).brightness == Brightness.light;
-    final scheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
-    final dayEntries = widget.dayEntries;
-    final hasEntries = dayEntries.isNotEmpty;
-    final firstPhotoPath = dayEntries
-        .expand((e) => e.photoPaths)
-        .cast<String?>()
-        .firstWhere((_) => true, orElse: () => null);
-    final hasPhoto = firstPhotoPath != null;
-    final hasLocalPhoto =
-        hasPhoto && !kIsWeb && !firstPhotoPath.startsWith('receipt_');
-    final totalExpense = dayEntries
-        .where((e) => e.type == CashEntryType.expense)
-        .fold(0, (s, e) => s + e.amount);
-    final totalIncome = dayEntries
-        .where((e) => e.type == CashEntryType.income)
-        .fold(0, (s, e) => s + e.amount);
-
-    Color bgColor;
-    if (totalExpense >= 500000) {
-      bgColor = isLight ? const Color(0xFFFAD2D6) : const Color(0xFF3E1F25);
-    } else if (totalExpense >= 100000) {
-      bgColor = isLight ? const Color(0xFFFCE4CA) : const Color(0xFF3D2B1B);
-    } else if (totalExpense > 0) {
-      bgColor = isLight ? const Color(0xFFD5EAD1) : const Color(0xFF1A3528);
-    } else if (totalIncome > 0) {
-      bgColor = isLight ? const Color(0xFFD3F0E3) : const Color(0xFF17382D);
-    } else {
-      bgColor = AppColors.lightSoftSurface;
-    }
-
-    final borderColor = widget.isSelected
-        ? scheme.primary
-        : widget.isToday
-            ? scheme.primary.withValues(alpha: 0.75)
-            : Colors.transparent;
-
-    final badgeText = totalExpense > 0
-        ? _compactVnd(totalExpense)
-        : (totalIncome > 0 ? '+${_compactVnd(totalIncome)}' : null);
-
-    final targetScale = _pressed
-        ? 0.91
-        : (widget.isSelected ? 1.03 : 1.0);
-
-    return Semantics(
-      button: true,
-      selected: widget.isSelected,
-      label: 'Ngày ${widget.dayNumber}, ${dayEntries.length} giao dịch',
-      child: AnimatedScale(
-        scale: targetScale,
-        duration: const Duration(milliseconds: 130),
-        curve: Curves.easeOutBack,
-        child: InkWell(
-            onTapDown: (_) => setState(() => _pressed = true),
-            onTapUp: (_) => setState(() => _pressed = false),
-            onTapCancel: () => setState(() => _pressed = false),
-            onTap: widget.onTap,
-            borderRadius: BorderRadius.circular(AppRadius.md),
-            child: Column(
-              children: [
-                Expanded(
-                  child: AnimatedContainer(
-                    duration: AppDurations.fast,
-                    decoration: BoxDecoration(
-                      color: bgColor,
-                      borderRadius: BorderRadius.circular(AppRadius.md),
-                      border: Border.all(
-                        color: borderColor,
-                        width: widget.isSelected || widget.isToday ? 1.8 : 0.8,
-                      ),
-                      boxShadow: widget.isSelected
-                          ? [
-                              BoxShadow(
-                                color: scheme.primary.withValues(alpha: 0.28),
-                                blurRadius: 8,
-                                offset: const Offset(0, 2),
-                              ),
-                            ]
-                          : null,
-                    ),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(AppRadius.md - 1.5),
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          if (hasLocalPhoto) ...[
-                            Image.file(
-                              File(firstPhotoPath),
-                              fit: BoxFit.cover,
-                              cacheWidth: 160,
-                              errorBuilder: (_, _, _) =>
-                                  const SizedBox.shrink(),
-                            ),
-                            DecoratedBox(
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  begin: Alignment.topCenter,
-                                  end: Alignment.bottomCenter,
-                                  colors: [
-                                    Colors.black.withValues(alpha: 0.16),
-                                    Colors.black.withValues(alpha: 0.10),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ],
-                          // White pill badge for amount
-                          if (badgeText != null)
-                            Positioned(
-                              top: 3,
-                              right: 3,
-                              left: 3,
-                              child: Align(
-                                alignment: Alignment.topRight,
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 4,
-                                    vertical: 1.5,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.lightCard.withValues(alpha: 0.94),
-                                    borderRadius: AppRadius.chip,
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: Colors.black.withValues(
-                                          alpha: 0.08,
-                                        ),
-                                        blurRadius: 3,
-                                        offset: const Offset(0, 1),
-                                      ),
-                                    ],
-                                  ),
-                                  child: FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    child: Text(
-                                      badgeText,
-                                      maxLines: 1,
-                                      style: textTheme.labelSmall?.copyWith(
-                                        color: totalExpense == 0 &&
-                                                totalIncome > 0
-                                            ? AppColors.income
-                                            : AppColors.lightInkPrimary,
-                                        fontSize: 9,
-                                        fontWeight: FontWeight.w800,
-                                        height: 1.1,
-                                        fontFeatures: const [
-                                          FontFeature.tabularFigures(),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 3),
-                SizedBox(
-                  height: 16,
-                  child: Center(
-                    child: Container(
-                      padding: widget.isToday
-                          ? const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 1,
-                            )
-                          : EdgeInsets.zero,
-                      decoration: widget.isToday
-                          ? BoxDecoration(
-                              color: scheme.primary,
-                              borderRadius: AppRadius.chip,
-                            )
-                          : null,
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(
-                          '${widget.dayNumber}',
-                          style: textTheme.labelSmall?.copyWith(
-                            fontSize: 11,
-                            fontWeight: widget.isToday ||
-                                    widget.isSelected ||
-                                    hasEntries
-                                ? FontWeight.w800
-                                : FontWeight.w500,
-                            color: widget.isToday
-                                ? scheme.onPrimary
-                                : hasEntries
-                                    ? scheme.onSurface
-                                    : scheme.onSurfaceVariant,
-                            fontFeatures: const [
-                              FontFeature.tabularFigures(),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-  }
-
-  static String _compactVnd(int amount) {
-    final abs = amount.abs();
-    if (abs >= 1000000) {
-      final m = abs / 1000000;
-      return '${m.toStringAsFixed(abs % 1000000 == 0 ? 0 : 1)}tr';
-    }
-    if (abs >= 1000) {
-      return '${(abs / 1000).round()}k';
-    }
-    return '$absđ';
-  }
-}
-
-class _DaySheetMiniStat extends StatelessWidget {
-  const _DaySheetMiniStat({
-    required this.label,
-    required this.value,
-    required this.color,
-  });
-
-  final String label;
-  final String value;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.sm,
-        vertical: AppSpacing.xs,
-      ),
-      decoration: BoxDecoration(
-        color: AppColors.softSurfaceFor(context),
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        border: Border.all(color: AppColors.borderFor(context)),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(
-            label,
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  fontWeight: FontWeight.w600,
-                ),
-          ),
-          const SizedBox(width: 6),
-          Flexible(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
-                value,
-                style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                      color: color,
-                      fontWeight: FontWeight.w800,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-              ),
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

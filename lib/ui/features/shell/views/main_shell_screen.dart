@@ -6,11 +6,14 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:cash_flow/app/di/app_dependencies.dart';
 import 'package:cash_flow/core/theme/app_colors.dart';
 import 'package:cash_flow/core/theme/app_tokens.dart';
+import 'package:cash_flow/core/utils/currency_formatter.dart';
 import 'package:cash_flow/core/utils/natural_transaction_parser.dart';
 import 'package:cash_flow/data/services/bank_notification_bridge.dart';
 import 'package:cash_flow/domain/models/cash_entry.dart';
 import 'package:cash_flow/ui/components/atoms/app_gap.dart';
+import 'package:cash_flow/ui/components/organisms/cashflow_header.dart';
 import 'package:cash_flow/ui/components/organisms/cashflow_sheet_header.dart';
+import 'package:cash_flow/ui/features/dashboard/views/widgets/dashboard_mascot.dart';
 import 'package:cash_flow/ui/features/analytics/views/analytics_screen.dart';
 import 'package:cash_flow/ui/features/auto_sync/views/auto_sync_screen.dart';
 import 'package:cash_flow/ui/features/auto_sync/views/vietqr_scanner_screen.dart';
@@ -18,10 +21,18 @@ import 'package:cash_flow/ui/features/dashboard/views/dashboard_screen.dart';
 import 'package:cash_flow/ui/features/onboarding/views/splash_screen.dart';
 import 'package:cash_flow/ui/features/settings/views/settings_wallets_screen.dart';
 import 'package:cash_flow/ui/features/shell/views/widgets/cashflow_bottom_nav.dart';
+import 'package:cash_flow/ui/features/debt/views/debt_book_screen.dart';
+import 'package:cash_flow/ui/features/debt/views/debt_detail_sheet.dart';
+import 'package:cash_flow/ui/features/debt/views/debt_form_sheet.dart';
+import 'package:cash_flow/domain/models/debt.dart';
+import 'package:cash_flow/ui/features/transfer/views/transfer_sheet.dart';
 import 'package:cash_flow/ui/features/transactions/views/transactions_map_screen.dart';
 import 'package:cash_flow/ui/features/transactions/views/transactions_screen.dart';
 import 'package:cash_flow/ui/features/transactions/views/widgets/add_transaction_sheet.dart';
 import 'package:cash_flow/ui/features/transactions/views/widgets/transaction_detail_sheet.dart';
+import 'package:cash_flow/ui/components/atoms/oc_mascot.dart';
+import 'package:cash_flow/ui/components/atoms/oc_motion.dart';
+import 'package:cash_flow/ui/components/organisms/oc_reaction.dart';
 
 class MainShellScreen extends StatefulWidget {
   const MainShellScreen({super.key, required this.dependencies});
@@ -48,7 +59,12 @@ class _MainShellScreenState extends State<MainShellScreen>
   bool _locked = false;
   bool _authenticating = false;
   bool _voiceQuickInProgress = false;
+
+  /// A tapped debt reminder, kept until the lock screen has had its say.
+  bool _debtsRequested = false;
+  bool _privacyLoaded = false;
   DateTime? _backgroundedAt;
+  ({OcMotion motion, String message})? _queuedReaction;
 
   bool get _isWidgetTest =>
       WidgetsBinding.instance.runtimeType.toString().contains('Test');
@@ -96,13 +112,24 @@ class _MainShellScreenState extends State<MainShellScreen>
     });
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Decode the first screen's artwork while the splash is still up.
+    for (final asset in [
+      CashFlowHeader.brandAsset,
+      for (final mood in BudgetMood.values) mood.pose.asset,
+      OcPose.moodHidden.asset,
+    ]) {
+      unawaited(precacheImage(AssetImage(asset), context));
+    }
+  }
+
   Future<void> _loadStartupPrivacy() async {
     await Future.wait([
       widget.dependencies.settingsViewModel.load(),
       widget.dependencies.learnedCategoryService.load(),
-      widget.dependencies.templateService.applyDueRecurring(
-        widget.dependencies.cashEntryRepository,
-      ),
+      _applyDueRecurring(),
     ]);
     if (!mounted) return;
     final settings = widget.dependencies.settingsViewModel.state;
@@ -113,6 +140,48 @@ class _MainShellScreenState extends State<MainShellScreen>
       setState(() => _locked = true);
       unawaited(_authenticateBiometric());
     }
+    _privacyLoaded = true;
+    _openRequestedDebts();
+    unawaited(widget.dependencies.debtViewModel.load());
+    unawaited(_celebrateLastMonth());
+  }
+
+  Future<void> _applyDueRecurring() async {
+    final created = await widget.dependencies.templateService.applyDueRecurring(
+      widget.dependencies.cashEntryRepository,
+    );
+    if (created == 0 || !mounted) return;
+    _react(OcMotion.recurring, 'Đã ghi $created khoản định kỳ');
+  }
+
+  /// Shows a startup reaction, or keeps the latest one until the splash and
+  /// the lock screen are out of the way.
+  void _react(OcMotion motion, String message) {
+    if (_showSplash || _locked) {
+      _queuedReaction = (motion: motion, message: message);
+    } else {
+      OcReaction.show(context, motion, message: message);
+    }
+  }
+
+  void _flushReaction() {
+    final queued = _queuedReaction;
+    if (queued == null || _showSplash || _locked) return;
+    _queuedReaction = null;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      OcReaction.show(context, queued.motion, message: queued.message);
+    });
+  }
+
+  Future<void> _celebrateLastMonth() async {
+    await widget.dependencies.dashboardViewModel.refreshBudget();
+    final earned = await widget.dependencies.settingsViewModel
+        .claimBudgetCelebration(
+          widget.dependencies.dashboardViewModel.state.monthlyBudget,
+        );
+    if (!earned || !mounted) return;
+    _react(OcMotion.celebrate, 'Tháng trước bạn giữ đúng hạn mức!');
   }
 
   Future<void> _authenticateBiometric() async {
@@ -123,6 +192,7 @@ class _MainShellScreenState extends State<MainShellScreen>
       final supported = await auth.isDeviceSupported();
       if (!supported) {
         if (mounted) setState(() => _locked = false);
+        _openRequestedDebts();
         return;
       }
       final ok = await auth.authenticate(
@@ -132,6 +202,12 @@ class _MainShellScreenState extends State<MainShellScreen>
       );
       if (ok && mounted) {
         setState(() => _locked = false);
+        _queuedReaction ??= (
+          motion: OcMotion.unlock,
+          message: 'Chào bạn trở lại',
+        );
+        _flushReaction();
+        _openRequestedDebts();
       }
     } catch (_) {
       // Keep lock overlay active so user can retry manually.
@@ -182,12 +258,9 @@ class _MainShellScreenState extends State<MainShellScreen>
         setState(() => _locked = true);
         unawaited(_authenticateBiometric());
       }
+      _openRequestedDebts();
       widget.dependencies.autoSyncViewModel.startListeningNotifications();
-      unawaited(
-        widget.dependencies.templateService.applyDueRecurring(
-          widget.dependencies.cashEntryRepository,
-        ),
-      );
+      unawaited(_applyDueRecurring());
       widget.dependencies.autoSyncViewModel.consumeTappedTransactionId().then((
         id,
       ) {
@@ -276,7 +349,63 @@ class _MainShellScreenState extends State<MainShellScreen>
         _onSelectTab(1);
       case 'open_dashboard':
         _onSelectTab(0);
+      case 'open_debts':
+        _debtsRequested = true;
+        _openRequestedDebts();
     }
+  }
+
+  void _openRequestedDebts() {
+    final ready = _privacyLoaded && !_locked && _backgroundedAt == null;
+    if (!_debtsRequested || !ready || !mounted) return;
+    _debtsRequested = false;
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    _openDebts();
+  }
+
+  void _openDebts({DebtDirection? direction}) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => DebtBookScreen(
+          viewModel: widget.dependencies.debtViewModel,
+          settingsViewModel: widget.dependencies.settingsViewModel,
+          categoryTagRepository: widget.dependencies.categoryTagRepository,
+          initialDirection: direction,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openDebt(String id) async {
+    final debts = widget.dependencies.debtViewModel;
+    final settings = widget.dependencies.settingsViewModel;
+    if (debts.state.byId(id) == null) await debts.load();
+    // The repayment form shows wallet balances.
+    await settings.load();
+    if (!mounted || debts.state.byId(id) == null) return;
+    await showDebtDetail(
+      context,
+      debtId: id,
+      viewModel: debts,
+      settingsViewModel: settings,
+      categoryTagRepository: widget.dependencies.categoryTagRepository,
+    );
+  }
+
+  Future<void> _addDebt() async {
+    final settings = widget.dependencies.settingsViewModel;
+    // Balances must include whatever was recorded since the last visit.
+    await settings.load();
+    if (!mounted) return;
+    final saved = await showDebtForm(
+      context,
+      viewModel: widget.dependencies.debtViewModel,
+      settingsViewModel: settings,
+      categoryTagRepository: widget.dependencies.categoryTagRepository,
+    );
+    if (saved == null || !mounted) return;
+    _openDebts(direction: saved.direction);
+    OcReaction.show(context, OcMotion.write, message: 'Ốc ghi vào sổ rồi');
   }
 
   void _openQrScanner() {
@@ -298,23 +427,19 @@ class _MainShellScreenState extends State<MainShellScreen>
   static const _navItems = [
     CashFlowNavItem(
       label: 'Tổng quan',
-      icon: LucideIcons.bookOpen,
-      selectedIcon: LucideIcons.bookOpen,
+      iconAsset: 'assets/icons/bookOpen.png',
     ),
     CashFlowNavItem(
       label: 'Giao dịch',
-      icon: LucideIcons.scrollText,
-      selectedIcon: LucideIcons.scrollText,
+      iconAsset: 'assets/icons/receipt.png',
     ),
     CashFlowNavItem(
       label: 'Thống kê',
-      icon: LucideIcons.pieChart,
-      selectedIcon: LucideIcons.pieChart,
+      iconAsset: 'assets/icons/trendingUp.png',
     ),
     CashFlowNavItem(
       label: 'Cài đặt',
-      icon: LucideIcons.wallet,
-      selectedIcon: LucideIcons.wallet,
+      iconAsset: 'assets/icons/wallet.png',
     ),
   ];
 
@@ -352,6 +477,7 @@ class _MainShellScreenState extends State<MainShellScreen>
   void _openQuickAdd() {
     showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: false,
       builder: (sheetCtx) => SafeArea(
@@ -363,43 +489,77 @@ class _MainShellScreenState extends State<MainShellScreen>
             children: [
               const CashFlowSheetHeader(
                 title: 'Thêm giao dịch',
-                subtitle: 'Chọn cách nhập thủ công hoặc quét mã VietQR',
+                subtitle: 'Ghi tay, nói, quét VietQR, chuyển ví hoặc vay nợ',
               ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.md,
-                  AppSpacing.sm,
-                  AppSpacing.md,
-                  AppSpacing.xs,
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: _QuickAddOptionTile(
-                        icon: LucideIcons.penLine,
-                        title: 'Thủ công',
-                        subtitle: 'Nhập số tiền & ảnh',
-                        color: Theme.of(sheetCtx).colorScheme.primary,
+              Flexible(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.md,
+                    AppSpacing.sm,
+                    AppSpacing.md,
+                    AppSpacing.xs,
+                  ),
+                  child: Column(
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _QuickAddOptionTile(
+                              pose: OcPose.firstEntry,
+                              title: 'Thủ công',
+                              subtitle: 'Nhập số tiền & ảnh',
+                              onTap: () {
+                                Navigator.of(sheetCtx).pop();
+                                _openManualAddSheet();
+                              },
+                            ),
+                          ),
+                          const AppGap.sm(),
+                          Expanded(
+                            child: _QuickAddOptionTile(
+                              pose: OcPose.qrWaiting,
+                              title: 'Quét QR',
+                              subtitle: 'Chọn ví & chuyển tiền',
+                              onTap: () {
+                                Navigator.of(sheetCtx).pop();
+                                _openQrScanner();
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                      const AppGap.sm(),
+                      _WideOptionTile(
+                        art: const _VoiceArt(),
+                        title: 'Nhập bằng giọng nói',
+                        subtitle: 'Nói “Ăn trưa 45 nghìn tiền mặt”',
                         onTap: () {
                           Navigator.of(sheetCtx).pop();
-                          _openManualAddSheet();
+                          _openVoiceQuickAdd();
                         },
                       ),
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                    Expanded(
-                      child: _QuickAddOptionTile(
-                        icon: LucideIcons.qrCode,
-                        title: 'Quét QR',
-                        subtitle: 'Chọn ví & chuyển tiền',
-                        color: AppColors.incomeFor(sheetCtx),
+                      const AppGap.sm(),
+                      _WideOptionTile(
+                        art: const OcMotionPlayer(OcMotion.swapShell, size: 92),
+                        title: 'Chuyển khoản',
+                        subtitle: 'Từ ví này sang ví khác',
                         onTap: () {
                           Navigator.of(sheetCtx).pop();
-                          _openQrScanner();
+                          _openTransfer();
                         },
                       ),
-                    ),
-                  ],
+                      const AppGap.sm(),
+                      _WideOptionTile(
+                        art: const OcMascot(OcPose.emptyAnalytics, size: 92),
+                        title: 'Cho vay / đi vay',
+                        subtitle: 'Ghi sổ nợ, Ốc nhắc khi tới hạn',
+                        onTap: () {
+                          Navigator.of(sheetCtx).pop();
+                          _addDebt();
+                        },
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ],
@@ -409,12 +569,42 @@ class _MainShellScreenState extends State<MainShellScreen>
     );
   }
 
+  Future<void> _openTransfer() async {
+    final settings = widget.dependencies.settingsViewModel;
+    // Balances must include whatever was recorded since the last visit.
+    await settings.load();
+    if (!mounted) return;
+    final saved = await showTransferSheet(
+      context,
+      viewModel: settings,
+      categoryTagRepository: widget.dependencies.categoryTagRepository,
+    );
+    if (saved == null || !mounted) return;
+    OcReaction.show(
+      context,
+      OcMotion.swapShell,
+      message:
+          'Đã chuyển ${CurrencyFormatter.formatVnd(saved.amount)} '
+          'sang ${saved.toWallet}',
+    );
+  }
+
   Future<void> _openVoiceQuickAdd() async {
     if (_voiceQuickInProgress) return;
     _voiceQuickInProgress = true;
     try {
-      final spoken = await BankNotificationBridge().startVoiceInput();
-      if (!mounted || spoken == null || spoken.trim().isEmpty) return;
+      final heard = await BankNotificationBridge().startVoiceInput();
+      if (!mounted) return;
+      if (heard.isErr) {
+        OcReaction.show(
+          context,
+          OcMotion.crack,
+          message: 'Máy này chưa có nhập giọng nói',
+        );
+        return;
+      }
+      final spoken = heard.when(ok: (text) => text, err: (_) => null);
+      if (spoken == null) return;
       final wallets = widget.dependencies.categoryTagRepository.currentWallets
           .map((w) => w.name)
           .toList();
@@ -423,26 +613,30 @@ class _MainShellScreenState extends State<MainShellScreen>
         availableWallets: wallets,
         learnedCategoryService: widget.dependencies.learnedCategoryService,
       );
-      _openManualAddSheet(
+      unawaited(_openManualAddSheet(
         initialAmount: parsed.amount,
         initialTitle: parsed.title.isNotEmpty ? parsed.title : null,
         initialWallet: parsed.walletName,
         initialType: parsed.type,
         initialCategory: parsed.category,
-      );
+      ));
+      OcReaction.show(context, OcMotion.write, message: 'Ốc chép xong rồi');
     } finally {
       _voiceQuickInProgress = false;
     }
   }
 
-  void _openManualAddSheet({
+  Future<void> _openManualAddSheet({
     int? initialAmount,
     String? initialTitle,
     String? initialWallet,
     CashEntryType? initialType,
     String? initialCategory,
-  }) {
-    showModalBottomSheet<void>(
+  }) async {
+    final saveLocation = await widget.dependencies.settingsViewModel
+        .shouldSaveLocation();
+    if (!mounted) return;
+    await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -453,6 +647,7 @@ class _MainShellScreenState extends State<MainShellScreen>
         initialWallet: initialWallet,
         initialType: initialType,
         initialCategory: initialCategory,
+        saveLocation: saveLocation,
         categoryTagRepository: widget.dependencies.categoryTagRepository,
         templateService: widget.dependencies.templateService,
         learnedCategoryService: widget.dependencies.learnedCategoryService,
@@ -477,11 +672,16 @@ class _MainShellScreenState extends State<MainShellScreen>
       onOpenTransactions: () => _onSelectTab(1),
       onOpenAutoSync: _openAutoSync,
       onOpenMap: _openMap,
+      shouldSaveLocation:
+          widget.dependencies.settingsViewModel.shouldSaveLocation,
+      debtViewModel: widget.dependencies.debtViewModel,
+      onOpenDebts: _openDebts,
     ),
     TransactionsScreen(
       viewModel: widget.dependencies.transactionsViewModel,
       categoryTagRepository: widget.dependencies.categoryTagRepository,
       templateService: widget.dependencies.templateService,
+      onOpenDebt: _openDebt,
     ),
     AnalyticsScreen(
       viewModel: widget.dependencies.analyticsViewModel,
@@ -493,6 +693,8 @@ class _MainShellScreenState extends State<MainShellScreen>
       analyticsViewModel: widget.dependencies.analyticsViewModel,
       autoSyncViewModel: widget.dependencies.autoSyncViewModel,
       templateService: widget.dependencies.templateService,
+      debtViewModel: widget.dependencies.debtViewModel,
+      onOpenDebts: _openDebts,
     ),
   ];
 
@@ -506,6 +708,7 @@ class _MainShellScreenState extends State<MainShellScreen>
         onFinished: () {
           if (mounted) {
             setState(() => _showSplash = false);
+            _flushReaction();
           }
         },
       );
@@ -555,17 +758,15 @@ class _MainShellScreenState extends State<MainShellScreen>
 
 class _QuickAddOptionTile extends StatelessWidget {
   const _QuickAddOptionTile({
-    required this.icon,
+    required this.pose,
     required this.title,
     required this.subtitle,
-    required this.color,
     required this.onTap,
   });
 
-  final IconData icon;
+  final OcPose pose;
   final String title;
   final String subtitle;
-  final Color color;
   final VoidCallback onTap;
 
   @override
@@ -580,21 +781,13 @@ class _QuickAddOptionTile extends StatelessWidget {
         decoration: BoxDecoration(
           color: scheme.surface,
           borderRadius: BorderRadius.circular(AppRadius.xl),
-          border: Border.all(color: AppColors.borderFor(context)),
+          border: Border.all(color: AppColors.ink, width: AppStroke.carved),
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(AppRadius.md),
-              ),
-              child: Icon(icon, size: 20, color: color),
-            ),
+            Center(child: OcMascot(pose, size: 104)),
             const SizedBox(height: AppSpacing.sm),
             Text(
               title,
@@ -620,6 +813,93 @@ class _QuickAddOptionTile extends StatelessWidget {
   }
 }
 
+/// Ốc with a microphone badge.
+class _VoiceArt extends StatelessWidget {
+  const _VoiceArt();
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    alignment: Alignment.bottomRight,
+    children: [
+      const OcMascot(OcPose.moodSafe, size: 92),
+      Container(
+        width: 32,
+        height: 32,
+        margin: const EdgeInsets.only(bottom: AppSpacing.xs),
+        decoration: BoxDecoration(
+          color: AppColors.gold,
+          shape: BoxShape.circle,
+          border: Border.all(color: AppColors.ink, width: AppStroke.carved),
+        ),
+        child: const Icon(LucideIcons.mic, size: 16, color: AppColors.ink),
+      ),
+    ],
+  );
+}
+
+class _WideOptionTile extends StatelessWidget {
+  const _WideOptionTile({
+    required this.art,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final Widget art;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(AppRadius.xl),
+      child: Ink(
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+        decoration: BoxDecoration(
+          color: AppColors.cream,
+          borderRadius: BorderRadius.circular(AppRadius.xl),
+          border: Border.all(color: AppColors.ink, width: AppStroke.carved),
+        ),
+        child: Row(
+          children: [
+            art,
+            const AppGap.sm(),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  Text(
+                    subtitle,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.labelSmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Icon(LucideIcons.arrowRight, size: 20, color: scheme.primary),
+            const AppGap.xxs(),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _BiometricLockScreen extends StatelessWidget {
   const _BiometricLockScreen({required this.onUnlock});
 
@@ -637,14 +917,7 @@ class _BiometricLockScreen extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(AppRadius.xl),
-                  child: Image.asset(
-                    'assets/branding/logo.png',
-                    width: 72,
-                    height: 72,
-                  ),
-                ),
+                const OcMascot(OcPose.lock, size: 200),
                 const AppGap.md(),
                 Text(
                   'CashFlow đang khóa',

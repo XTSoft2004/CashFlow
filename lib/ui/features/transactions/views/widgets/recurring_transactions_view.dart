@@ -8,10 +8,12 @@ import 'package:cash_flow/data/repositories/in_memory_category_tag_repository.da
 import 'package:cash_flow/data/services/template_service.dart';
 import 'package:cash_flow/domain/models/cash_entry.dart';
 import 'package:cash_flow/domain/models/transaction_template.dart';
+import 'package:cash_flow/ui/components/category_style_scope.dart';
 import 'package:cash_flow/ui/components/atoms/app_badge.dart';
 import 'package:cash_flow/ui/components/atoms/app_gap.dart';
 import 'package:cash_flow/ui/components/atoms/app_switch.dart';
 import 'package:cash_flow/ui/components/molecules/app_card.dart';
+import 'package:cash_flow/ui/components/atoms/oc_mascot.dart';
 import 'package:cash_flow/ui/components/molecules/empty_state.dart';
 
 /// Displays and manages scheduled recurring transactions in the Transactions tab.
@@ -34,7 +36,7 @@ class RecurringTransactionsView extends StatelessWidget {
     final service = templateService;
     if (service == null) {
       return EmptyState(
-        icon: LucideIcons.repeat,
+        pose: OcPose.emptyRecurring,
         title: 'Chưa có giao dịch định kỳ',
         subtitle: 'Tạo lịch thu/chi lặp tự động hằng ngày, tuần, tháng hoặc năm',
         action: FilledButton.icon(
@@ -54,7 +56,7 @@ class RecurringTransactionsView extends StatelessWidget {
             padding: const EdgeInsets.all(AppSpacing.md),
             children: [
               EmptyState(
-                icon: LucideIcons.repeat,
+                pose: OcPose.emptyRecurring,
                 title: 'Chưa có giao dịch định kỳ',
                 subtitle:
                     'Lưu các khoản cố định như tiền nhà, điện nước, lương để tự động ghi đúng hẹn',
@@ -153,7 +155,7 @@ class _RecurringSummaryBanner extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: scheme.primary.withValues(alpha: 0.12),
+                  color: AppColors.goldSoft,
                   borderRadius: BorderRadius.circular(AppRadius.sm),
                 ),
                 child: Icon(
@@ -259,7 +261,7 @@ class _RecurringScheduleCard extends StatelessWidget {
                   width: 38,
                   height: 38,
                   decoration: BoxDecoration(
-                    color: scheme.primary.withValues(alpha: 0.1),
+                    color: AppColors.goldSoft,
                     borderRadius: BorderRadius.circular(AppRadius.sm),
                   ),
                   alignment: Alignment.center,
@@ -398,11 +400,15 @@ class _RecurringCategoryIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final cat = InMemoryCategoryTagRepository.defaultCategories.firstWhere(
-      (c) => c.key == categoryKey,
-      orElse: () => InMemoryCategoryTagRepository.defaultCategories.last,
-    );
-    final asset = AppIconCatalog.assetFor(cat.iconKey);
+    final iconKey =
+        context.categoryIconKey(categoryKey) ??
+        InMemoryCategoryTagRepository.defaultCategories
+            .firstWhere(
+              (c) => c.key == categoryKey,
+              orElse: () => InMemoryCategoryTagRepository.defaultCategories.last,
+            )
+            .iconKey;
+    final asset = AppIconCatalog.assetFor(iconKey);
     if (asset != null) {
       return Image.asset(
         asset,
@@ -410,14 +416,14 @@ class _RecurringCategoryIcon extends StatelessWidget {
         height: 22,
         fit: BoxFit.contain,
         errorBuilder: (_, _, _) => Icon(
-          AppIconCatalog.iconFor(cat.iconKey),
+          AppIconCatalog.iconFor(iconKey),
           size: 18,
           color: scheme.primary,
         ),
       );
     }
     return Icon(
-      AppIconCatalog.iconFor(cat.iconKey),
+      AppIconCatalog.iconFor(iconKey),
       size: 18,
       color: scheme.primary,
     );

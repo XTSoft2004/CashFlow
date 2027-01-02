@@ -15,6 +15,9 @@ import 'package:cash_flow/ui/components/atoms/wallet_avatar.dart';
 import 'package:cash_flow/ui/components/molecules/app_card.dart';
 import 'package:cash_flow/ui/components/organisms/cashflow_sheet_header.dart';
 import 'package:cash_flow/ui/features/transactions/views/widgets/calculator_keypad.dart';
+import 'package:cash_flow/ui/components/atoms/oc_motion.dart';
+import 'package:cash_flow/ui/components/organisms/oc_reaction.dart';
+import 'package:cash_flow/ui/components/molecules/app_segmented_control.dart';
 
 /// Dedicated modal bottom sheet for creating or editing a recurring schedule.
 class RecurringTransactionSheet extends StatefulWidget {
@@ -296,6 +299,11 @@ class _RecurringTransactionSheetState extends State<RecurringTransactionSheet> {
       );
     }
     if (!mounted) return;
+    OcReaction.show(
+      context,
+      OcMotion.recurring,
+      message: 'Đã hẹn lịch lặp',
+    );
     Navigator.of(context).pop();
   }
 
@@ -337,35 +345,24 @@ class _RecurringTransactionSheetState extends State<RecurringTransactionSheet> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Container(
-                        padding: const EdgeInsets.all(3),
-                        decoration: BoxDecoration(
-                          color: softBg,
-                          borderRadius: BorderRadius.circular(AppRadius.md),
-                        ),
-                        child: Row(
-                          children: [
-                            _TypeTab(
-                              label: 'Chi tiêu',
-                              icon: LucideIcons.arrowUpRight,
-                              selected: _type == CashEntryType.expense,
-                              activeColor: AppColors.expenseFor(context),
-                              onTap: () => setState(
-                                () => _type = CashEntryType.expense,
-                              ),
-                            ),
-                            _TypeTab(
-                              label: 'Thu nhập',
-                              icon: LucideIcons.arrowDownLeft,
-                              selected: _type == CashEntryType.income,
-                              activeColor: AppColors.incomeFor(context),
-                              onTap: () => setState(() {
-                                _type = CashEntryType.income;
-                                _category = 'Salary';
-                              }),
-                            ),
-                          ],
-                        ),
+                      AppSegmentedControl<CashEntryType>(
+                        selected: _type,
+                        onChanged: (type) => setState(() {
+                          _type = type;
+                          if (type == CashEntryType.income) _category = 'Salary';
+                        }),
+                        options: const [
+                          AppSegmentOption(
+                            value: CashEntryType.expense,
+                            label: 'Chi tiêu',
+                            icon: LucideIcons.arrowUpRight,
+                          ),
+                          AppSegmentOption(
+                            value: CashEntryType.income,
+                            label: 'Thu nhập',
+                            icon: LucideIcons.arrowDownLeft,
+                          ),
+                        ],
                       ),
                       const AppGap.sm(),
                       TextField(
@@ -459,7 +456,28 @@ class _RecurringTransactionSheetState extends State<RecurringTransactionSheet> {
                         ],
                       ),
                       const AppGap.sm(),
-                      _buildFrequencyBar(context),
+                      AppSegmentedControl<RecurringFrequency>(
+                        selected: _frequency,
+                        onChanged: (f) => setState(() => _frequency = f),
+                        options: const [
+                          AppSegmentOption(
+                            value: RecurringFrequency.daily,
+                            label: 'Ngày',
+                          ),
+                          AppSegmentOption(
+                            value: RecurringFrequency.weekly,
+                            label: 'Tuần',
+                          ),
+                          AppSegmentOption(
+                            value: RecurringFrequency.monthly,
+                            label: 'Tháng',
+                          ),
+                          AppSegmentOption(
+                            value: RecurringFrequency.yearly,
+                            label: 'Năm',
+                          ),
+                        ],
+                      ),
                       if (_frequency != RecurringFrequency.daily) ...[
                         const AppGap.xs(),
                         _buildDetailPicker(context),
@@ -578,8 +596,8 @@ class _RecurringTransactionSheetState extends State<RecurringTransactionSheet> {
                                       Image.asset(
                                         AppIconCatalog.assetFor(cat.iconKey) ??
                                             'assets/icons/tag.png',
-                                        width: 16,
-                                        height: 16,
+                                        width: 22,
+                                        height: 22,
                                         fit: BoxFit.contain,
                                         errorBuilder: (_, _, _) => Icon(
                                           AppIconCatalog.iconFor(cat.iconKey),
@@ -645,9 +663,7 @@ class _RecurringTransactionSheetState extends State<RecurringTransactionSheet> {
                                   ),
                                   decoration: BoxDecoration(
                                     color: selected
-                                        ? scheme.primary.withValues(
-                                            alpha: isLight ? 0.12 : 0.22,
-                                          )
+                                        ? AppColors.goldSoft
                                         : softBg,
                                     borderRadius: BorderRadius.circular(
                                       AppRadius.md,
@@ -793,62 +809,6 @@ class _RecurringTransactionSheetState extends State<RecurringTransactionSheet> {
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _buildFrequencyBar(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final isLight = Theme.of(context).brightness == Brightness.light;
-    final trackBg = isLight
-        ? AppColors.lightSoftSurface
-        : AppColors.darkSoftSurface;
-    return Container(
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(
-        color: trackBg,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-      ),
-      child: Row(
-        children: RecurringFrequency.values.map((f) {
-          final selected = _frequency == f;
-          final shortLabel = switch (f) {
-            RecurringFrequency.daily => 'Ngày',
-            RecurringFrequency.weekly => 'Tuần',
-            RecurringFrequency.monthly => 'Tháng',
-            RecurringFrequency.yearly => 'Năm',
-          };
-          return Expanded(
-            child: InkWell(
-              borderRadius: BorderRadius.circular(AppRadius.sm),
-              onTap: () => setState(() => _frequency = f),
-              child: AnimatedContainer(
-                duration: AppDurations.fast,
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                decoration: BoxDecoration(
-                  color: selected
-                      ? AppColors.lightCard
-                      : Colors.transparent,
-                  borderRadius: BorderRadius.circular(AppRadius.sm),
-                  boxShadow: selected ? AppShadows.subtle(isLight) : null,
-                ),
-                alignment: Alignment.center,
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    shortLabel,
-                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                      color: selected
-                          ? scheme.primary
-                          : scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          );
-        }).toList(),
       ),
     );
   }
@@ -1033,7 +993,7 @@ class _RecurringTransactionSheetState extends State<RecurringTransactionSheet> {
         vertical: AppSpacing.xs,
       ),
       decoration: BoxDecoration(
-        color: scheme.primary.withValues(alpha: 0.08),
+        color: AppColors.goldSoft,
         borderRadius: BorderRadius.circular(AppRadius.sm),
       ),
       child: Row(
@@ -1050,63 +1010,6 @@ class _RecurringTransactionSheetState extends State<RecurringTransactionSheet> {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _TypeTab extends StatelessWidget {
-  const _TypeTab({
-    required this.label,
-    required this.icon,
-    required this.selected,
-    required this.activeColor,
-    required this.onTap,
-  });
-
-  final String label;
-  final IconData icon;
-  final bool selected;
-  final Color activeColor;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final isLight = Theme.of(context).brightness == Brightness.light;
-    final scheme = Theme.of(context).colorScheme;
-    return Expanded(
-      child: InkWell(
-        borderRadius: BorderRadius.circular(AppRadius.sm),
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: AppDurations.fast,
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          decoration: BoxDecoration(
-            color: selected
-                ? AppColors.lightCard
-                : Colors.transparent,
-            borderRadius: BorderRadius.circular(AppRadius.sm),
-            boxShadow: selected ? AppShadows.subtle(isLight) : null,
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                icon,
-                size: 15,
-                color: selected ? activeColor : scheme.onSurfaceVariant,
-              ),
-              const SizedBox(width: 6),
-              Text(
-                label,
-                style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                  color: selected ? activeColor : scheme.onSurfaceVariant,
-                ),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }

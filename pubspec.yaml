@@ -42,10 +42,13 @@ dependencies:
   sqflite: ^2.4.6
   path: ^1.9.1
   mobile_scanner: ^7.5.0
-  qr: ^4.0.1
+  qr: ^3.0.3
   google_sign_in: ^7.2.0
   flutter_secure_storage: ^11.2.0
   local_auth: ^3.0.3
+  pdf: ^3.13.1
+  file_picker: ^13.6.3
+  share_plus: ^13.3.1
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -72,9 +75,18 @@ flutter:
   assets:
     - assets/banks/
     - assets/branding/
-    - assets/categories/
     - assets/icons/
-    - assets/illustrations/
+    - assets/mascot/
+    - assets/anim/
+    - assets/shells/
+    - assets/patterns/
+
+  fonts:
+    - family: BricolageGrotesque
+      fonts:
+        - asset: assets/fonts/BricolageGrotesque-Regular.ttf
+        - asset: assets/fonts/BricolageGrotesque-Bold.ttf
+          weight: 700
 
   # To add assets to your application, add an assets section, like this:
   # assets:

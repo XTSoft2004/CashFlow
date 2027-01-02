@@ -8,10 +8,13 @@ import 'package:cash_flow/core/utils/currency_formatter.dart';
 import 'package:cash_flow/domain/models/cash_entry.dart';
 import 'package:cash_flow/ui/components/atoms/app_gap.dart';
 import 'package:cash_flow/ui/components/atoms/app_progress_bar.dart';
+import 'package:cash_flow/ui/components/atoms/spiral_backdrop.dart';
+import 'package:cash_flow/ui/components/molecules/app_card.dart';
+import 'package:cash_flow/ui/features/dashboard/views/widgets/dashboard_mascot.dart';
+import 'package:cash_flow/ui/components/category_style_scope.dart';
 
-/// Editorial Ledger Masthead: crisp tabular net balance directly on the ledger
-/// canvas, proportional income/expense rule, monthly budget bar, and a calibrated
-/// 7-day spending rhythm chart with a dashed daily-allowance reference line.
+/// Dashboard opening: the indigo balance hero with Ốc, then a paper card with
+/// the monthly budget bar and the 7-day spending chart.
 class BalanceSummaryCard extends StatelessWidget {
   const BalanceSummaryCard({
     super.key,
@@ -43,12 +46,9 @@ class BalanceSummaryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
-    final borderColor = AppColors.borderFor(context);
     final expenseColor = AppColors.expenseFor(context);
     final warningColor = AppColors.warningFor(context);
 
-    final totalFlow = isAmountHidden ? 0 : totalIncome + totalExpense;
-    final incomeShare = totalFlow > 0 ? totalIncome / totalFlow : 0.5;
     final hasBudget = monthlyBudget > 0;
     final actualRatio = hasBudget ? totalExpense / monthlyBudget : 0.0;
     final budgetRatio = actualRatio.clamp(0.0, 1.0);
@@ -56,24 +56,9 @@ class BalanceSummaryCard extends StatelessWidget {
     final remaining = monthlyBudget - totalExpense;
     final budgetColor = actualRatio > 1.0
         ? expenseColor
-        : (actualRatio >= 0.85 ? warningColor : scheme.primary);
-
-    final statusLabel = isAmountHidden
-        ? 'Đã ẩn số tiền'
-        : !hasBudget
-        ? 'Chưa đặt hạn mức'
-        : actualRatio > 1
-        ? 'Vượt hạn mức'
-        : actualRatio == 1
-        ? 'Chạm hạn mức'
-        : actualRatio <= .6
-        ? 'Tốt · $budgetPct%'
-        : 'Đã dùng $budgetPct%';
-    final statusIcon = isAmountHidden
-        ? LucideIcons.eyeOff
-        : actualRatio > 1
-        ? LucideIcons.triangleAlert
-        : LucideIcons.gauge;
+        : (actualRatio >= BudgetMood.warningRatio
+              ? warningColor
+              : AppColors.incomeFor(context));
 
     final chart = _MiniSevenDayChart(
       entries: entries,
@@ -81,19 +66,7 @@ class BalanceSummaryCard extends StatelessWidget {
       isAmountHidden: isAmountHidden,
     );
 
-    final cardShadow = AppShadows.card(true);
-
-    final budgetAndChartCard = Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.md,
-        vertical: AppSpacing.sm + 2,
-      ),
-      decoration: BoxDecoration(
-        color: scheme.surface,
-        borderRadius: BorderRadius.circular(AppRadius.xl),
-        border: Border.all(color: borderColor.withValues(alpha: 0.75)),
-        boxShadow: cardShadow,
-      ),
+    final budgetAndChartCard = AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -124,301 +97,264 @@ class BalanceSummaryCard extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 5),
+            const AppGap.xs(),
             AppProgressBar(
               value: isAmountHidden ? 0 : budgetRatio,
-              height: 4,
+              height: 10,
               color: budgetColor,
             ),
           ],
-          const AppGap.sm(),
+          if (hasBudget) const AppGap.md(),
           chart,
-        ],
-      ),
-    );
-
-    final heroStatusColor = isAmountHidden || !hasBudget
-        ? AppColors.heroMuted
-        : actualRatio > 1
-        ? AppColors.expenseDark
-        : actualRatio >= .85
-        ? AppColors.warningDark
-        : AppColors.incomeDark;
-    final heroDividerColor = AppColors.heroOnSurface.withValues(alpha: 0.14);
-
-    final heroCard = Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.md,
-        vertical: AppSpacing.sm + 2,
-      ),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [AppColors.heroSurface, AppColors.heroSurfaceEnd],
-        ),
-        borderRadius: BorderRadius.circular(AppRadius.xl),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.heroSurface.withValues(alpha: 0.22),
-            blurRadius: 14,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Flexible(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: InkWell(
-                    onTap: onToggleVisibility,
-                    borderRadius: AppRadius.chip,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 22,
-                          height: 22,
-                          decoration: BoxDecoration(
-                            color: AppColors.heroMuted.withValues(alpha: 0.16),
-                            borderRadius: BorderRadius.circular(7),
-                          ),
-                          child: const Icon(
-                            LucideIcons.wallet,
-                            size: 12,
-                            color: AppColors.heroMuted,
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          'Số dư ròng',
-                          maxLines: 1,
-                          style: textTheme.labelMedium?.copyWith(
-                            color: AppColors.heroMuted,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        if (onToggleVisibility != null) ...[
-                          const SizedBox(width: 6),
-                          Semantics(
-                            button: true,
-                            label: isAmountHidden
-                                ? 'Hiện số tiền'
-                                : 'Ẩn số tiền',
-                            child: Icon(
-                              isAmountHidden
-                                  ? LucideIcons.eyeOff
-                                  : LucideIcons.eye,
-                              size: 13,
-                              color: AppColors.heroMuted,
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: AppSpacing.xs),
-              Flexible(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerRight,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.xs + 3,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppColors.heroOnSurface.withValues(alpha: 0.12),
-                      borderRadius: AppRadius.chip,
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(statusIcon, size: 11, color: heroStatusColor),
-                        const SizedBox(width: 4),
-                        Text(
-                          statusLabel,
-                          maxLines: 1,
-                          style: textTheme.labelSmall?.copyWith(
-                            color: heroStatusColor,
-                            fontWeight: FontWeight.w700,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: isAmountHidden
-                ? Text(
-                    '•••• ₫',
-                    maxLines: 1,
-                    style: textTheme.headlineMedium?.copyWith(
-                      color: AppColors.heroOnSurface,
-                      fontWeight: FontWeight.w800,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  )
-                : TweenAnimationBuilder<int>(
-                    tween: IntTween(begin: 0, end: netBalance),
-                    duration: const Duration(milliseconds: 420),
-                    curve: Curves.easeOutCubic,
-                    builder: (context, value, _) {
-                      return Text(
-                        CurrencyFormatter.formatVnd(value),
-                        maxLines: 1,
-                        style: textTheme.headlineMedium?.copyWith(
-                          color: AppColors.heroOnSurface,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.5,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      );
-                    },
-                  ),
-          ),
-          const SizedBox(height: 8),
-          Divider(height: 1, thickness: 1, color: heroDividerColor),
-          const SizedBox(height: 8),
-          IntrinsicHeight(
-            child: Row(
-              children: [
-                Expanded(
-                  child: _FlowStatTile(
-                    icon: LucideIcons.arrowDownLeft,
-                    label: 'Thu tháng này',
-                    amount: _maskOrFormat(totalIncome),
-                    color: AppColors.incomeDark,
-                    labelColor: AppColors.heroOnSurface.withValues(alpha: 0.72),
-                  ),
-                ),
-                VerticalDivider(
-                  width: AppSpacing.sm,
-                  thickness: 1,
-                  color: heroDividerColor,
-                ),
-                Expanded(
-                  child: _FlowStatTile(
-                    icon: LucideIcons.arrowUpRight,
-                    label: 'Chi tháng này',
-                    amount: _maskOrFormat(totalExpense),
-                    color: AppColors.expenseDark,
-                    labelColor: AppColors.heroOnSurface.withValues(alpha: 0.72),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 6),
-          ClipRRect(
-            borderRadius: AppRadius.chip,
-            child: SizedBox(
-              height: 3,
-              child: totalFlow == 0
-                  ? Container(color: heroDividerColor)
-                  : Row(
-                      children: [
-                        Expanded(
-                          flex: math.max(1, (incomeShare * 100).round()),
-                          child: Container(color: AppColors.incomeDark),
-                        ),
-                        const SizedBox(width: 2),
-                        Expanded(
-                          flex: math.max(1, ((1 - incomeShare) * 100).round()),
-                          child: Container(color: AppColors.expenseDark),
-                        ),
-                      ],
-                    ),
-            ),
-          ),
         ],
       ),
     );
 
     return Column(
       mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [heroCard, const SizedBox(height: AppSpacing.sm), budgetAndChartCard],
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _BalanceHero(
+          netBalance: netBalance,
+          incomeText: _maskOrFormat(totalIncome),
+          expenseText: _maskOrFormat(totalExpense),
+          isAmountHidden: isAmountHidden,
+          onToggleVisibility: onToggleVisibility,
+          mood: BudgetMood.of(spent: totalExpense, budget: monthlyBudget),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.md,
+            AppSpacing.md,
+            AppSpacing.md,
+            0,
+          ),
+          child: budgetAndChartCard,
+        ),
+      ],
     );
   }
 }
 
-class _FlowStatTile extends StatelessWidget {
-  const _FlowStatTile({
+/// Full-bleed indigo masthead: balance, month flow, and Ốc standing on the
+/// gold rule.
+class _BalanceHero extends StatelessWidget {
+  const _BalanceHero({
+    required this.netBalance,
+    required this.incomeText,
+    required this.expenseText,
+    required this.isAmountHidden,
+    required this.onToggleVisibility,
+    required this.mood,
+  });
+
+  final int netBalance;
+  final String incomeText;
+  final String expenseText;
+  final bool isAmountHidden;
+  final VoidCallback? onToggleVisibility;
+  final BudgetMood mood;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final balanceStyle = textTheme.displaySmall?.copyWith(
+      color: AppColors.heroOnSurface,
+      fontWeight: FontWeight.w700,
+      letterSpacing: -1,
+      height: 1.15,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+
+    return SpiralBackdrop(
+      child: DecoratedBox(
+        decoration: const BoxDecoration(
+          border: Border(
+            bottom: BorderSide(color: AppColors.gold, width: AppStroke.rule),
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.md,
+            AppSpacing.xs,
+            AppSpacing.xs,
+            AppStroke.rule,
+          ),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final mascot = (constraints.maxWidth * 0.36).clamp(88.0, 148.0);
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: _BalanceLabel(
+                              isAmountHidden: isAmountHidden,
+                              onToggleVisibility: onToggleVisibility,
+                            ),
+                          ),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: isAmountHidden
+                                ? Text(
+                                    '•••• ₫',
+                                    maxLines: 1,
+                                    style: balanceStyle,
+                                  )
+                                : TweenAnimationBuilder<int>(
+                                    tween: IntTween(begin: 0, end: netBalance),
+                                    duration: const Duration(milliseconds: 420),
+                                    curve: Curves.easeOutCubic,
+                                    builder: (context, value, _) => Text(
+                                      CurrencyFormatter.formatVnd(value),
+                                      maxLines: 1,
+                                      style: balanceStyle,
+                                    ),
+                                  ),
+                          ),
+                          const AppGap.xs(),
+                          _FlowStatLine(
+                            icon: LucideIcons.arrowDownLeft,
+                            label: 'Thu tháng này',
+                            amount: incomeText,
+                            color: AppColors.incomeDark,
+                          ),
+                          const AppGap.xs(),
+                          _FlowStatLine(
+                            icon: LucideIcons.arrowUpRight,
+                            label: 'Chi tháng này',
+                            amount: expenseText,
+                            color: AppColors.expenseDark,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const AppGap.xs(),
+                  // The artwork keeps a margin around the feet; drop it
+                  // so Ốc stands on the rule.
+                  Transform.translate(
+                    offset: Offset(0, mascot * 0.07),
+                    child: DashboardMascot(
+                      mood: mood,
+                      amountsHidden: isAmountHidden,
+                      size: mascot,
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _BalanceLabel extends StatelessWidget {
+  const _BalanceLabel({
+    required this.isAmountHidden,
+    required this.onToggleVisibility,
+  });
+
+  final bool isAmountHidden;
+  final VoidCallback? onToggleVisibility;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onToggleVisibility,
+      borderRadius: AppRadius.chip,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              'Số dư ròng',
+              maxLines: 1,
+              style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                color: AppColors.heroMuted,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            if (onToggleVisibility != null) ...[
+              const AppGap.xs(),
+              Semantics(
+                button: true,
+                label: isAmountHidden ? 'Hiện số tiền' : 'Ẩn số tiền',
+                child: Icon(
+                  isAmountHidden ? LucideIcons.eyeOff : LucideIcons.eye,
+                  size: 18,
+                  color: AppColors.heroMuted,
+                ),
+              ),
+              const AppGap.xxs(),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FlowStatLine extends StatelessWidget {
+  const _FlowStatLine({
     required this.icon,
     required this.label,
     required this.amount,
     required this.color,
-    this.labelColor,
   });
 
   final IconData icon;
   final String label;
   final String amount;
   final Color color;
-  final Color? labelColor;
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    final scheme = Theme.of(context).colorScheme;
-    return Row(
-      children: [
-        Container(
-          width: 22,
-          height: 22,
-          decoration: BoxDecoration(
-            color: color.withValues(alpha: 0.12),
-            shape: BoxShape.circle,
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 24,
+            height: 24,
+            decoration: BoxDecoration(
+              color: color,
+              borderRadius: BorderRadius.circular(AppRadius.sm),
+            ),
+            child: Icon(icon, size: 15, color: AppColors.ink),
           ),
-          child: Icon(icon, size: 12, color: color),
-        ),
-        const SizedBox(width: 6),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                label,
-                style: textTheme.labelSmall?.copyWith(
-                  fontSize: 10.5,
-                  color: labelColor ?? scheme.onSurfaceVariant,
-                ),
-              ),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  amount,
-                  maxLines: 1,
-                  style: textTheme.labelLarge?.copyWith(
-                    color: color,
-                    fontWeight: FontWeight.w700,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-              ),
-            ],
+          const AppGap.xs(),
+          Text(
+            label,
+            maxLines: 1,
+            style: textTheme.labelSmall?.copyWith(
+              color: AppColors.heroOnSurface,
+            ),
           ),
-        ),
-      ],
+          const AppGap.xs(),
+          Text(
+            amount,
+            maxLines: 1,
+            style: textTheme.titleSmall?.copyWith(
+              color: color,
+              fontWeight: FontWeight.w700,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -492,7 +428,7 @@ class _MiniSevenDayChart extends StatelessWidget {
     final allowanceFraction = maxVal > 0
         ? (dailyAllowance / maxVal).clamp(0.1, 0.85)
         : 0.4;
-    const chartHeight = 36.0;
+    const chartHeight = 64.0;
 
     final chartStack = Stack(
       children: [
@@ -539,8 +475,8 @@ class _MiniSevenDayChart extends StatelessWidget {
                             child: Text(
                               _formatCompact(val),
                               style: textTheme.labelSmall?.copyWith(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w600,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
                                 color: labelColor,
                                 fontFeatures: const [
                                   FontFeature.tabularFigures(),
@@ -569,7 +505,7 @@ class _MiniSevenDayChart extends StatelessWidget {
                                     borderRadius: const BorderRadius.vertical(
                                       top: Radius.circular(6),
                                     ),
-                                    child: SizedBox(width: 14, child: child),
+                                    child: SizedBox(width: 20, child: child),
                                   ),
                                 );
                               },
@@ -579,7 +515,7 @@ class _MiniSevenDayChart extends StatelessWidget {
                                     Expanded(
                                       flex: math.max(1, sortedCats[i].value),
                                       child: Container(
-                                        color: AppColors.categoryColor(
+                                        color: context.categoryColor(
                                           sortedCats[i].key,
                                         ),
                                       ),
@@ -611,7 +547,7 @@ class _MiniSevenDayChart extends StatelessWidget {
                           fontWeight: isToday
                               ? FontWeight.w600
                               : FontWeight.w400,
-                          fontSize: 10,
+                          fontSize: 11,
                           fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
@@ -640,9 +576,9 @@ class _MiniSevenDayChart extends StatelessWidget {
             children: [
               Text(
                 'Chi tiêu 7 ngày qua',
-                style: textTheme.labelMedium?.copyWith(
+                style: textTheme.titleMedium?.copyWith(
                   color: scheme.onSurface,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
               if (showAllowance)
@@ -657,7 +593,7 @@ class _MiniSevenDayChart extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 6),
-          SizedBox(height: chartHeight + 36, child: chartStack),
+          SizedBox(height: chartHeight + 38, child: chartStack),
           if (activeCategories.isNotEmpty) ...[
             const AppGap.xs(),
             Wrap(
@@ -671,7 +607,7 @@ class _MiniSevenDayChart extends StatelessWidget {
                       width: 8,
                       height: 8,
                       decoration: BoxDecoration(
-                        color: AppColors.categoryColor(cat),
+                        color: context.categoryColor(cat),
                         borderRadius: BorderRadius.circular(2),
                       ),
                     ),

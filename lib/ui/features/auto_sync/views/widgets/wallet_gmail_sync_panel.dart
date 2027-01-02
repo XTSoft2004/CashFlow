@@ -6,6 +6,7 @@ import 'package:cash_flow/data/services/imap_email_sync_service.dart';
 import 'package:cash_flow/ui/components/atoms/app_gap.dart';
 import 'package:cash_flow/ui/components/molecules/app_button_bar.dart';
 import 'package:cash_flow/ui/features/auto_sync/view_models/auto_sync_view_model.dart';
+import 'package:cash_flow/ui/components/atoms/oc_motion.dart';
 
 enum GmailConnectMethod { imap, oauth, notification }
 
@@ -274,11 +275,7 @@ class _WalletGmailSyncPanelState extends State<WalletGmailSyncPanel> {
                         method: 'imap',
                       ),
               icon: state.isSyncingGmail
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
+                  ? const OcMotionPlayer(OcMotion.sync, size: 28, loop: true)
                   : const Icon(LucideIcons.refreshCw, size: 16),
               label: AppButtonLabel(
                 state.isSyncingGmail ? 'Đang quét...' : 'Đồng bộ $walletName ngay',
@@ -393,11 +390,7 @@ class _WalletGmailSyncPanelState extends State<WalletGmailSyncPanel> {
                       appPassword: _appPassCtrl.text,
                     ),
             icon: state.isSyncingGmail
-                ? const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
+                ? const OcMotionPlayer(OcMotion.sync, size: 28, loop: true)
                 : const Icon(LucideIcons.mailCheck, size: 16),
             label: AppButtonLabel(
               state.isSyncingGmail
@@ -440,11 +433,7 @@ class _WalletGmailSyncPanelState extends State<WalletGmailSyncPanel> {
                         walletName: walletName,
                       ),
               icon: state.isSyncingGmail
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
+                  ? const OcMotionPlayer(OcMotion.sync, size: 28, loop: true)
                   : const Icon(LucideIcons.refreshCw, size: 16),
               label: AppButtonLabel('Quét $walletName ngay'),
             ),
@@ -489,11 +478,7 @@ class _WalletGmailSyncPanelState extends State<WalletGmailSyncPanel> {
                             walletName: walletName,
                           ),
                   icon: state.isSyncingGmail
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
+                      ? const OcMotionPlayer(OcMotion.sync, size: 28, loop: true)
                   : const Icon(LucideIcons.logIn, size: 16),
                   label: const AppButtonLabel('Đăng nhập Google'),
                 ),

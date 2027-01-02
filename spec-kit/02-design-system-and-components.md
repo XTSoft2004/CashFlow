@@ -5,10 +5,12 @@
 1. **Primitive & Layout Tokens** (`lib/core/theme/app_tokens.dart`):
    - `AppSpacing`: `xxs(4)`, `xs(8)`, `sm(12)`, `md(16)`, `lg(24)`, `xl(32)`, `xxl(48)`
    - `AppRadius`: `sm(8)`, `md(12)`, `lg(16)`, `pill(999)`
+   - `AppStroke`: `hair(1)`, `carved(1.5)`, `bold(2)`, `rule(4)`
    - `AppDurations`: `fast(150ms)`, `normal(250ms)`
 2. **Semantic Colors** (`lib/core/theme/app_colors.dart`):
    - `AppColors.income`, `AppColors.expense`, `AppColors.warning`
-   - Material 3 `ColorScheme.fromSeed` cho cả Light & Dark mode.
+   - Mực khắc gỗ: `ink`, `gold`, `goldSoft`, `vermilion`, `leaf`, `cream`; trạng thái được chọn dùng `gold`/`goldSoft` với chữ `ink`.
+   - Chữ trạng thái trên nền chàm dùng `incomeDark`/`expenseDark`/`warningDark`.
 3. **Theme Builder** (`lib/core/theme/app_theme.dart`):
    - Cấu hình `CardThemeData`, `AppBarTheme`, typography scale nhất quán toàn app.
 

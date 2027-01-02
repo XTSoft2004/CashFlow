@@ -20,9 +20,23 @@ class ParsedNaturalTransaction {
 /// Offline Vietnamese natural-language parser for quick text & voice input
 /// (e.g. "ăn trưa 45k tiền mặt", "đổ xăng 80k momo", "nhận lương 15tr vcb").
 abstract final class NaturalTransactionParser {
+  static const _currency = r'(?:\s*(?:đồng|dong|vnd|vnđ|₫|đ))?(?![\p{L}\d])';
+
   static final RegExp _amountTokenRegex = RegExp(
-    r'(\d+(?:[.,]\d+)?)\s*(triệu|trieu|củ|cu|tr|m|ngàn|ngan|nghìn|nghin|k|lít|lit|đồng|dong|vnd|vnđ|₫|đ)?\b',
+    r'(\d{1,3}(?:[.,]\d{3})+(?!\d)|\d+(?:[.,]\d+)?)'
+    r'(?:\s*(triệu|trieu|củ|cu|tr|m|ngàn|ngan|nghìn|nghin|k|lít|lit))?'
+    '$_currency',
     caseSensitive: false,
+    unicode: true,
+  );
+
+  /// "2 triệu rưỡi", "1 triệu 2", "2 triệu 500 nghìn", "1tr2".
+  static final RegExp _compoundMillionRegex = RegExp(
+    r'(\d+)\s*(?:triệu|trieu|củ|tr)\s*'
+    r'(?:(rưỡi|ruoi)|(\d{1,3})(?:\s*(k|nghìn|nghin|ngàn|ngan))?)'
+    '$_currency',
+    caseSensitive: false,
+    unicode: true,
   );
 
   static const _incomeHints = [
@@ -162,7 +176,14 @@ abstract final class NaturalTransactionParser {
     int? parsedAmount;
     RegExpMatch? matchedAmount;
 
+    final compound = _compoundMillionRegex.firstMatch(text);
+    if (compound != null) {
+      parsedAmount = _parseCompoundMillion(compound);
+      matchedAmount = compound;
+    }
+
     for (final m in _amountTokenRegex.allMatches(text)) {
+      if (parsedAmount != null) break;
       final numRaw = m.group(1)!;
       final unit = (m.group(2) ?? '').toLowerCase();
       final value = _parseScaledNumber(numRaw, unit);
@@ -250,20 +271,34 @@ abstract final class NaturalTransactionParser {
     );
   }
 
+  static int _parseCompoundMillion(RegExpMatch m) {
+    final millions = int.parse(m.group(1)!) * 1000000;
+    final tail = m.group(3);
+    if (tail == null) return millions + 500000;
+    // "1 triệu 2" is 1.2 million, "1 triệu 250" is 1.25 million.
+    final scaled = m.group(4) != null ? tail : tail.padRight(3, '0');
+    return millions + int.parse(scaled) * 1000;
+  }
+
+  static final RegExp _grouped = RegExp(r'^\d{1,3}(?:[.,]\d{3})+$');
+
   static int? _parseScaledNumber(String numRaw, String unit) {
     final normalized = numRaw.replaceAll(',', '.');
     if (unit.isEmpty) {
       final digits = numRaw.replaceAll(RegExp(r'[.,]'), '');
       return int.tryParse(digits);
     }
-    final base = double.tryParse(normalized);
-    if (base == null) return null;
     final multiplier = switch (unit) {
       'triệu' || 'trieu' || 'củ' || 'cu' || 'tr' || 'm' => 1000000,
       'lít' || 'lit' => 100000,
       'k' || 'ngàn' || 'ngan' || 'nghìn' || 'nghin' => 1000,
       _ => 1,
     };
+    // "1.250 triệu" is a decimal; "45.000 nghìn" is a grouped whole number.
+    final base = multiplier < 100000 && _grouped.hasMatch(numRaw)
+        ? double.tryParse(numRaw.replaceAll(RegExp(r'[.,]'), ''))
+        : double.tryParse(normalized);
+    if (base == null) return null;
     return (base * multiplier).round();
   }
 

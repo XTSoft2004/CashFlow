@@ -28,3 +28,12 @@
 - [x] `AnalyticsViewModel` + tính toán thống kê & cảnh báo hạn mức
 - [x] UI Thống kê + Quản lý hạn mức
 - [ ] Unit tests tính % hạn mức & thống kê
+
+## Báo cáo tháng PDF
+
+- Từ tab **Thống kê**, chọn tháng và toàn bộ ví hoặc một ví, sau đó lưu PDF hoặc mở trình chia sẻ của hệ điều hành.
+- PDF gồm tổng thu, tổng chi, chênh lệch, tỷ lệ tiết kiệm, số giao dịch, bảng theo danh mục, ví, ngày có giao dịch và các giao dịch chi tiết. Báo cáo toàn bộ ví thêm bảng đối chiếu chi tiêu tháng được chọn với hạn mức đang cài đặt.
+- Trang đầu dùng thẻ chỉ số, biểu đồ thu chi theo nhóm ngày, thanh tỷ trọng theo danh mục và tiến độ hạn mức tổng khi có. Bảng đối chiếu và giao dịch chi tiết bắt đầu từ trang sau.
+- Kỳ báo cáo tính theo giờ địa phương và chỉ gồm thu chi đã xác nhận. Chuyển khoản, vay nợ, chỉnh số dư và giao dịch chờ duyệt nằm ngoài báo cáo thu chi.
+- Có thể ẩn nhãn ví và bật ghi chú giao dịch. PDF nhúng font tiếng Việt của ứng dụng, tự ngắt trang và lặp tiêu đề bảng trên trang tiếp theo.
+- Đã kiểm tra thao tác lưu và mở trình chia sẻ trên emulator Android. File PDF mẫu có 62 giao dịch trên 4 trang, với tổng tiền đối chiếu khớp dữ liệu thử.

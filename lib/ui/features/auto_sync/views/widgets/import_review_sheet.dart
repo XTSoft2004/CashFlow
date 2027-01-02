@@ -3,6 +3,10 @@ import 'package:cash_flow/core/utils/currency_formatter.dart';
 import 'package:cash_flow/domain/models/cash_entry.dart';
 import 'package:cash_flow/ui/features/auto_sync/view_models/auto_sync_view_model.dart';
 import 'package:flutter/material.dart';
+import 'package:cash_flow/ui/components/atoms/oc_mascot.dart';
+import 'package:cash_flow/ui/components/atoms/oc_motion.dart';
+import 'package:cash_flow/ui/components/molecules/empty_state.dart';
+import 'package:cash_flow/ui/components/organisms/cashflow_sheet_header.dart';
 
 class ImportReviewSheet extends StatefulWidget {
   const ImportReviewSheet({super.key, required this.viewModel});
@@ -48,34 +52,51 @@ class _ImportReviewSheetState extends State<ImportReviewSheet> {
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 560),
-            child: FutureBuilder<List<CashEntry>>(
-              future: _entries,
-              builder: (context, snapshot) {
-                if (snapshot.hasError) {
-                  return const Center(child: Text('Không tải được giao dịch.'));
-                }
-                if (!snapshot.hasData) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-                final entries = snapshot.data!;
-                if (entries.isEmpty) {
-                  return const Center(
-                    child: Text('Không có giao dịch chờ duyệt.'),
-                  );
-                }
-                return ListView.builder(
-                  padding: const EdgeInsets.all(AppSpacing.md),
-                  itemCount: entries.length,
-                  itemBuilder: (context, index) => _ImportReviewTile(
-                    key: ValueKey(entries[index].id),
-                    entry: entries[index],
-                    wallets: widget.viewModel.reviewWallets,
-                    busy: _busy,
-                    onResolve: (accept, wallet) =>
-                        _resolve(entries[index], accept, wallet),
+            child: Column(
+              children: [
+                const CashFlowSheetHeader(title: 'Duyệt giao dịch tự động'),
+                Expanded(
+                  child: FutureBuilder<List<CashEntry>>(
+                    future: _entries,
+                    builder: (context, snapshot) {
+                      if (snapshot.hasError) {
+                        return LoadErrorState(
+                          title: 'Không tải được giao dịch',
+                          onRetry: () => setState(
+                            () => _entries = widget.viewModel
+                                .pendingImportReviews(),
+                          ),
+                        );
+                      }
+                      if (!snapshot.hasData) {
+                        return const Center(
+                          child: OcMotionPlayer(OcMotion.sync, loop: true),
+                        );
+                      }
+                      final entries = snapshot.data!;
+                      if (entries.isEmpty) {
+                        return const EmptyState(
+                          pose: OcPose.emptyReview,
+                          title: 'Không có giao dịch chờ duyệt',
+                          subtitle: 'Khoản cần bạn xác nhận sẽ nằm ở đây.',
+                        );
+                      }
+                      return ListView.builder(
+                        padding: const EdgeInsets.all(AppSpacing.md),
+                        itemCount: entries.length,
+                        itemBuilder: (context, index) => _ImportReviewTile(
+                          key: ValueKey(entries[index].id),
+                          entry: entries[index],
+                          wallets: widget.viewModel.reviewWallets,
+                          busy: _busy,
+                          onResolve: (accept, wallet) =>
+                              _resolve(entries[index], accept, wallet),
+                        ),
+                      );
+                    },
                   ),
-                );
-              },
+                ),
+              ],
             ),
           ),
         ),

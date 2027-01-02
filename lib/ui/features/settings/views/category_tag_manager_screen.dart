@@ -15,12 +15,15 @@ import 'package:cash_flow/ui/components/atoms/category_avatar.dart';
 import 'package:cash_flow/ui/components/atoms/wallet_avatar.dart';
 import 'package:cash_flow/ui/components/molecules/app_card.dart';
 import 'package:cash_flow/ui/components/molecules/confirm_dialog.dart';
+import 'package:cash_flow/ui/components/atoms/oc_mascot.dart';
 import 'package:cash_flow/ui/components/molecules/empty_state.dart';
 import 'package:cash_flow/ui/components/organisms/cashflow_header.dart';
 import 'package:cash_flow/ui/components/organisms/cashflow_sheet_header.dart';
 import 'package:cash_flow/ui/features/analytics/view_models/analytics_view_model.dart';
 import 'package:cash_flow/ui/features/auto_sync/view_models/auto_sync_view_model.dart';
 import 'package:cash_flow/ui/features/auto_sync/views/widgets/wallet_gmail_sync_panel.dart';
+import 'package:cash_flow/ui/components/atoms/oc_motion.dart';
+import 'package:cash_flow/ui/components/organisms/oc_reaction.dart';
 
 enum CategoryTagManagerMode { category, tag, wallet }
 
@@ -203,7 +206,7 @@ class CategoryTagManagerScreen extends StatelessWidget {
             final wallets = repository.currentWallets;
             if (wallets.isEmpty) {
               return EmptyState(
-                icon: Icons.account_balance_wallet_outlined,
+                pose: OcPose.emptyWallet,
                 title: 'Chưa có ví / ngân hàng nào',
                 action: FilledButton(
                   onPressed: () => _openEditor(context),
@@ -334,7 +337,7 @@ class CategoryTagManagerScreen extends StatelessWidget {
             final items = repository.currentCategories;
             if (items.isEmpty) {
               return EmptyState(
-                icon: Icons.category_outlined,
+                pose: OcPose.emptyCategory,
                 title: 'Chưa có danh mục nào',
                 action: FilledButton(
                   onPressed: () => _openEditor(context),
@@ -447,7 +450,7 @@ class CategoryTagManagerScreen extends StatelessWidget {
           final tags = repository.currentTags;
           if (tags.isEmpty) {
             return EmptyState(
-              icon: Icons.label_outline,
+              pose: OcPose.emptyTag,
               title: 'Chưa có Tag nào',
               action: FilledButton(
                 onPressed: () => _openEditor(context),
@@ -612,6 +615,13 @@ class _CategoryTagEditorSheetState extends State<_CategoryTagEditorSheet> {
     }
     final limit = CurrencyFormatter.parseVnd(_limitController.text) ?? 0;
     widget.onSave(name, _iconKey, _colorValue, limit);
+    if (widget.mode == CategoryTagManagerMode.wallet) {
+      OcReaction.show(
+        context,
+        OcMotion.swapShell,
+        message: 'Ví đã có vỏ mới',
+      );
+    }
     Navigator.of(context).pop();
   }
 
@@ -771,7 +781,7 @@ class _CategoryTagEditorSheetState extends State<_CategoryTagEditorSheet> {
                         final isLight =
                             Theme.of(context).brightness == Brightness.light;
                         final tileBg = selected
-                            ? scheme.primary.withValues(alpha: 0.1)
+                            ? AppColors.goldSoft
                             : (isLight
                                   ? AppColors.lightCard
                                   : AppColors.darkCard);

@@ -44,6 +44,36 @@ class AnalyticsState {
   Map<String, int> get expenseByCategory => _totals.amounts;
   Map<String, int> get expenseCountByCategory => _totals.counts;
 
+  List<DateTime> reportMonths(DateTime now) {
+    final months = {
+      DateTime(now.year, now.month),
+      DateTime(now.year, now.month - 1),
+    };
+    for (final entry in entries) {
+      if (entry.isPending) continue;
+      final date = entry.occurredAt.toLocal();
+      months.add(DateTime(date.year, date.month));
+    }
+    return months.toList()..sort((a, b) => b.compareTo(a));
+  }
+
+  /// A report uses an entire calendar month and its own wallet selection.
+  AnalyticsState forReportMonth(DateTime month, {String? walletName}) {
+    final start = DateTime(month.year, month.month);
+    final end = DateTime(month.year, month.month + 1);
+    return AnalyticsState(
+      entries: entries
+          .where(
+            (entry) =>
+                !entry.occurredAt.isBefore(start) &&
+                entry.occurredAt.isBefore(end),
+          )
+          .toList(growable: false),
+      budgets: budgets,
+      filter: TransactionFilter(walletName: walletName),
+    );
+  }
+
   ({
     List<CashEntry> entries,
     int income,
@@ -87,17 +117,21 @@ class AnalyticsState {
 
   List<BudgetProgressItem> get budgetProgress {
     final now = DateTime.now();
+    return budgetProgressFor(now);
+  }
+
+  List<BudgetProgressItem> budgetProgressFor(DateTime month) {
     return _budgetProgressByMonth.putIfAbsent((
-      now.year,
-      now.month,
-    ), () => _calculateBudgetProgress(now));
+      month.year,
+      month.month,
+    ), () => _calculateBudgetProgress(month));
   }
 
   List<BudgetProgressItem> _calculateBudgetProgress(DateTime now) {
     final byCategory = <String, int>{};
     var monthlyTotal = 0;
     for (final entry in entries) {
-      final date = entry.occurredAt;
+      final date = entry.occurredAt.toLocal();
       if (entry.isPending ||
           entry.type != CashEntryType.expense ||
           date.year != now.year ||

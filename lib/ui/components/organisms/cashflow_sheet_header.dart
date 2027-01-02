@@ -24,11 +24,6 @@ class CashFlowSheetHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
-    final isLight = Theme.of(context).brightness == Brightness.light;
-    final borderColor =
-        isLight ? AppColors.lightCardBorder : AppColors.darkCardBorder;
-    final softBg =
-        isLight ? AppColors.lightSoftSurface : AppColors.darkSoftSurface;
 
     return Container(
       padding: const EdgeInsets.fromLTRB(
@@ -37,12 +32,14 @@ class CashFlowSheetHeader extends StatelessWidget {
         AppSpacing.sm,
         AppSpacing.xs + 2,
       ),
-      decoration: BoxDecoration(
-        color: scheme.surface,
-        borderRadius: const BorderRadius.vertical(
+      decoration: const BoxDecoration(
+        color: AppColors.cream,
+        borderRadius: BorderRadius.vertical(
           top: Radius.circular(AppRadius.hero),
         ),
-        border: Border(bottom: BorderSide(color: borderColor)),
+        border: Border(
+          bottom: BorderSide(color: AppColors.ink, width: AppStroke.carved),
+        ),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -50,8 +47,8 @@ class CashFlowSheetHeader extends StatelessWidget {
           Container(
             width: 36,
             height: 4,
-            decoration: BoxDecoration(
-              color: scheme.onSurfaceVariant.withValues(alpha: 0.3),
+            decoration: const BoxDecoration(
+              color: AppColors.ink,
               borderRadius: AppRadius.chip,
             ),
           ),
@@ -67,7 +64,7 @@ class CashFlowSheetHeader extends StatelessWidget {
                       title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: textTheme.titleMedium?.copyWith(
+                      style: textTheme.titleLarge?.copyWith(
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -95,17 +92,20 @@ class CashFlowSheetHeader extends StatelessWidget {
                   onTap: onClose ?? () => Navigator.of(context).pop(),
                   customBorder: const CircleBorder(),
                   child: Container(
-                    width: 32,
-                    height: 32,
+                    width: 36,
+                    height: 36,
                     decoration: BoxDecoration(
-                      color: softBg,
+                      color: scheme.surface,
                       shape: BoxShape.circle,
-                      border: Border.all(color: borderColor),
+                      border: Border.all(
+                        color: AppColors.ink,
+                        width: AppStroke.carved,
+                      ),
                     ),
                     child: Icon(
                       LucideIcons.x,
                       size: 17,
-                      color: scheme.onSurfaceVariant,
+                      color: scheme.onSurface,
                     ),
                   ),
                 ),

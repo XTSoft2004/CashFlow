@@ -15,6 +15,9 @@ import 'package:cash_flow/ui/components/molecules/app_card.dart';
 import 'package:cash_flow/ui/components/molecules/confirm_dialog.dart';
 import 'package:cash_flow/ui/components/organisms/cashflow_map_view.dart';
 import 'package:cash_flow/ui/components/organisms/cashflow_sheet_header.dart';
+import 'package:cash_flow/ui/components/atoms/oc_motion.dart';
+import 'package:cash_flow/ui/components/organisms/oc_reaction.dart';
+import 'package:cash_flow/ui/components/category_style_scope.dart';
 
 /// Fintech receipt-style expandable bottom sheet showing full details, shared
 /// Google Map GPS card, photo attachments gallery, notes, and actions.
@@ -115,7 +118,8 @@ class _TransactionDetailSheetState extends State<TransactionDetailSheet> {
     final isIncome = entry.type == CashEntryType.income;
     final amountColor =
         isIncome ? AppColors.incomeFor(context) : AppColors.expenseFor(context);
-    final catColor = AppColors.categoryColor(entry.category);
+    final typeLabel = isIncome ? 'Thu nhập' : 'Chi tiêu';
+    final catColor = context.categoryColor(entry.category);
     final prefix = isIncome ? '+' : '-';
     final textTheme = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
@@ -184,11 +188,14 @@ class _TransactionDetailSheetState extends State<TransactionDetailSheet> {
                                       ),
                                       color: catColor,
                                     ),
-                                    AppBadge(
-                                      label:
-                                          isIncome ? 'Thu nhập' : 'Chi tiêu',
-                                      color: amountColor,
-                                    ),
+                                    if (AppColors.categoryLabel(
+                                          entry.category,
+                                        ) !=
+                                        typeLabel)
+                                      AppBadge(
+                                        label: typeLabel,
+                                        color: amountColor,
+                                      ),
                                   ],
                                 ),
                               ],
@@ -415,9 +422,9 @@ class _TransactionDetailSheetState extends State<TransactionDetailSheet> {
                       Expanded(
                         child: OutlinedButton.icon(
                           style: OutlinedButton.styleFrom(
-                            foregroundColor: amountColor,
+                            foregroundColor: AppColors.expense,
                             side: BorderSide(
-                              color: amountColor.withValues(alpha: 0.40),
+                              color: AppColors.expense.withValues(alpha: 0.40),
                             ),
                           ),
                           onPressed: () async {
@@ -429,6 +436,11 @@ class _TransactionDetailSheetState extends State<TransactionDetailSheet> {
                             );
                             if (!confirmed || !context.mounted) return;
                             widget.onDelete!();
+                            OcReaction.show(
+                              context,
+                              OcMotion.delete,
+                              message: 'Đã xóa giao dịch',
+                            );
                             Navigator.of(context).pop();
                           },
                           icon: Icon(
@@ -481,8 +493,8 @@ class _LocationPreviewCard extends StatelessWidget {
                 title: entry.locationName ?? 'Vị trí giao dịch',
                 photoPath:
                     entry.photoPaths.isNotEmpty ? entry.photoPaths.first : null,
-                icon: AppColors.categoryIcon(entry.category),
-                color: AppColors.categoryColor(entry.category),
+                icon: context.categoryIcon(entry.category),
+                color: context.categoryColor(entry.category),
               ),
             ],
           ),
@@ -590,10 +602,10 @@ class _PhotoAttachmentsCard extends StatelessWidget {
                     child: Container(
                       width: 112,
                       decoration: BoxDecoration(
-                        color: scheme.primary.withValues(alpha: 0.08),
+                        color: AppColors.lightSoftSurface,
                         borderRadius: BorderRadius.circular(AppRadius.md),
                         border: Border.all(
-                          color: scheme.primary.withValues(alpha: 0.22),
+                          color: AppColors.lightCardBorder,
                         ),
                       ),
                       child: hasLocalFile

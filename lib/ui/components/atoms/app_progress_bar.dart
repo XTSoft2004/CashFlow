@@ -2,14 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:cash_flow/core/theme/app_colors.dart';
 import 'package:cash_flow/core/theme/app_tokens.dart';
 
-/// Custom animated progress bar with crisp hairline track border.
+/// Custom animated progress bar with a carved track outline.
 class AppProgressBar extends StatelessWidget {
   const AppProgressBar({
     super.key,
     required this.value,
     this.color,
     this.backgroundColor,
-    this.height = 6,
+    this.height = 8,
   });
 
   final double value;
@@ -30,6 +30,10 @@ class AppProgressBar extends StatelessWidget {
       decoration: BoxDecoration(
         color: trackColor,
         borderRadius: AppRadius.chip,
+      ),
+      foregroundDecoration: BoxDecoration(
+        borderRadius: AppRadius.chip,
+        border: Border.all(color: AppColors.ink, width: AppStroke.hair),
       ),
       child: ClipRRect(
         borderRadius: AppRadius.chip,

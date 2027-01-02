@@ -180,6 +180,7 @@ class AutoSyncViewModel extends ChangeNotifier {
     required this._budgetRepository,
     this.categoryTagRepository,
     bool Function()? hideAmountsInNotifications,
+    this._shouldSaveLocation,
     this._emailAvailable = true,
     BankNotificationBridge? notificationBridge,
     ImapEmailSyncService? emailSyncService,
@@ -197,6 +198,7 @@ class AutoSyncViewModel extends ChangeNotifier {
   final LearnedCategoryService? learnedCategoryService;
   final bool _emailAvailable;
   final bool Function()? _hideAmounts;
+  final Future<bool> Function()? _shouldSaveLocation;
   final BankNotificationBridge _bridge;
   final ImapEmailSyncService _emailSyncService;
   final GoogleGmailApiService _googleGmailApiService;
@@ -995,6 +997,7 @@ class AutoSyncViewModel extends ChangeNotifier {
   Future<({double lat, double lng, String name})?>
   _captureCurrentLocation() async {
     try {
+      if (await _shouldSaveLocation?.call() == false) return null;
       final serviceEnabled = await Geolocator.isLocationServiceEnabled();
       if (!serviceEnabled) return null;
       final permission = await Geolocator.checkPermission();

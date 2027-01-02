@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:cash_flow/app/di/app_dependencies.dart';
 import 'package:cash_flow/app/router/app_router.dart';
 import 'package:cash_flow/core/theme/app_theme.dart';
+import 'package:cash_flow/ui/components/category_style_scope.dart';
 
 class CashFlowApp extends StatefulWidget {
   const CashFlowApp({super.key, this.dependencies});
@@ -37,6 +38,10 @@ class _CashFlowAppState extends State<CashFlowApp> {
       title: 'CashFlow',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light(),
+      builder: (context, child) => CategoryStyleScope(
+        repository: _dependencies.categoryTagRepository,
+        child: child ?? const SizedBox.shrink(),
+      ),
       initialRoute: AppRoutes.dashboard,
       onGenerateRoute: (settings) =>
           AppRouter.onGenerateRoute(settings, _dependencies),

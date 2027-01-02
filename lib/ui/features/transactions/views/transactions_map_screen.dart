@@ -8,6 +8,7 @@ import 'package:cash_flow/core/utils/currency_formatter.dart';
 import 'package:cash_flow/domain/models/cash_entry.dart';
 import 'package:cash_flow/domain/repositories/category_tag_repository.dart';
 import 'package:cash_flow/ui/components/atoms/wallet_avatar.dart';
+import 'package:cash_flow/ui/components/atoms/oc_mascot.dart';
 import 'package:cash_flow/ui/components/molecules/empty_state.dart';
 import 'package:cash_flow/ui/components/organisms/cashflow_header.dart';
 import 'package:cash_flow/ui/components/organisms/cashflow_map_view.dart';
@@ -15,6 +16,7 @@ import 'package:cash_flow/ui/features/transactions/view_models/transactions_view
 import 'package:cash_flow/ui/features/transactions/views/widgets/add_transaction_sheet.dart';
 import 'package:cash_flow/ui/features/transactions/views/widgets/transaction_detail_sheet.dart';
 import 'package:cash_flow/ui/features/transactions/views/widgets/transaction_filter_sheet.dart';
+import 'package:cash_flow/ui/components/category_style_scope.dart';
 
 /// Full-screen interactive map tab showing all geo-tagged transactions.
 class TransactionsMapScreen extends StatefulWidget {
@@ -92,7 +94,7 @@ class _TransactionsMapScreenState extends State<TransactionsMapScreen> {
 
           if (geoEntries.isEmpty) {
             return const EmptyState(
-              icon: LucideIcons.mapPin,
+              pose: OcPose.emptyMap,
               title: 'Chưa có giao dịch gắn vị trí',
               subtitle: 'Bật GPS khi thêm giao dịch để xem bản đồ chi tiêu.',
             );
@@ -139,10 +141,10 @@ class _TransactionsMapScreenState extends State<TransactionsMapScreen> {
                     photoPath: entry.photoPaths.isNotEmpty
                         ? entry.photoPaths.first
                         : null,
-                    icon: AppColors.categoryIcon(entry.category),
+                    icon: context.categoryIcon(entry.category),
                     color: isIncome
                         ? AppColors.incomeFor(context)
-                        : AppColors.categoryColor(entry.category),
+                        : context.categoryColor(entry.category),
                     onTap: () => openEntryDetail(entry),
                   );
                 },

@@ -16,6 +16,8 @@ class BootCompletedReceiver : BroadcastReceiver() {
             action == Intent.ACTION_MY_PACKAGE_REPLACED
         ) {
             Log.d("CashFlowNoti", "Boot/update receiver triggered: $action")
+            // Before the first unlock the saved reminders cannot be read yet.
+            if (action != Intent.ACTION_LOCKED_BOOT_COMPLETED) DebtReminders.restore(context)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                 try {
                     NotificationListenerService.requestRebind(

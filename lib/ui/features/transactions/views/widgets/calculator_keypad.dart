@@ -87,7 +87,7 @@ class _CalculatorKeypadState extends State<CalculatorKeypad> {
     final surface = isLight
         ? AppColors.lightSoftSurface
         : AppColors.darkSoftSurface;
-    final opBg = scheme.primary.withValues(alpha: 0.12);
+    const opBg = AppColors.goldSoft;
 
     Widget keyBtn(
       String label, {
@@ -204,7 +204,7 @@ class _CalculatorKeypadState extends State<CalculatorKeypad> {
               keyBtn(
                 '=',
                 onTap: widget.onDone,
-                bg: scheme.primary.withValues(alpha: 0.18),
+                bg: AppColors.gold,
                 fg: scheme.primary,
               ),
             ],

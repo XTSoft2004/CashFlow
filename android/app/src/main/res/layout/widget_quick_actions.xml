@@ -23,7 +23,7 @@
             android:layout_height="18dp"
             android:contentDescription="@null"
             android:src="@drawable/ic_widget_add"
-            android:tint="#0B8765" />
+            android:tint="#1E2357" />
 
         <TextView
             android:layout_width="wrap_content"
@@ -32,7 +32,7 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:text="Nhập tay"
-            android:textColor="#0F172A"
+            android:textColor="#1E2357"
             android:textSize="12sp"
             android:textStyle="bold" />
     </LinearLayout>
@@ -61,7 +61,7 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:text="Quét QR"
-            android:textColor="#FAFCFB"
+            android:textColor="#FFF8EA"
             android:textSize="12sp"
             android:textStyle="bold" />
     </LinearLayout>
@@ -81,7 +81,7 @@
             android:layout_height="18dp"
             android:contentDescription="@null"
             android:src="@drawable/ic_widget_history"
-            android:tint="#475569" />
+            android:tint="#555A80" />
 
         <TextView
             android:layout_width="wrap_content"
@@ -90,7 +90,7 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:text="Lịch sử"
-            android:textColor="#0F172A"
+            android:textColor="#1E2357"
             android:textSize="12sp"
             android:textStyle="bold" />
     </LinearLayout>

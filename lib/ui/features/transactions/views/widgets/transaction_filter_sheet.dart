@@ -580,12 +580,12 @@ class _DatePickerBox extends StatelessWidget {
         ),
         decoration: BoxDecoration(
           color: active
-              ? scheme.primary.withValues(alpha: 0.08)
+              ? AppColors.goldSoft
               : AppColors.softSurfaceFor(context),
           borderRadius: BorderRadius.circular(AppRadius.md),
           border: Border.all(
             color: active
-                ? scheme.primary.withValues(alpha: 0.5)
+                ? scheme.primary
                 : borderColor,
           ),
         ),
@@ -653,12 +653,12 @@ class _FilterPill extends StatelessWidget {
         ),
         decoration: BoxDecoration(
           color: selected
-              ? scheme.primary.withValues(alpha: 0.14)
+              ? AppColors.gold
               : AppColors.softSurfaceFor(context),
           borderRadius: AppRadius.chip,
           border: Border.all(
             color: selected
-                ? scheme.primary.withValues(alpha: 0.5)
+                ? scheme.primary
                 : borderColor,
           ),
         ),

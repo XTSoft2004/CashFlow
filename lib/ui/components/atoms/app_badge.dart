@@ -25,11 +25,11 @@ class AppBadge extends StatelessWidget {
         vertical: 2,
       ),
       decoration: BoxDecoration(
-        color: foreground.withValues(alpha: 0.08),
+        color: foreground.withValues(alpha: 0.10),
         borderRadius: BorderRadius.circular(AppRadius.sm),
         border: Border.all(
           color: color != null
-              ? foreground.withValues(alpha: 0.18)
+              ? foreground.withValues(alpha: 0.45)
               : borderColor,
         ),
       ),
@@ -38,8 +38,11 @@ class AppBadge extends StatelessWidget {
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: Theme.of(context).textTheme.labelSmall?.copyWith(
-              color: foreground,
-              fontWeight: FontWeight.w600,
+              // Light tints such as gold are unreadable as text here.
+              color: foreground.computeLuminance() > 0.18
+                  ? AppColors.ink
+                  : foreground,
+              fontWeight: FontWeight.w700,
               fontFeatures: const [FontFeature.tabularFigures()],
             ),
       ),

@@ -121,9 +121,15 @@ abstract final class CurrencyFormatter {
 
 /// Live `TextInputFormatter` that formats digits as `1,000` / `100,000`.
 class VndThousandsInputFormatter extends TextInputFormatter {
-  const VndThousandsInputFormatter({this.separator = ','});
+  const VndThousandsInputFormatter({
+    this.separator = ',',
+    this.allowNegative = false,
+  });
 
   final String separator;
+
+  /// Keeps a leading minus, for balances that can be below zero.
+  final bool allowNegative;
 
   @override
   TextEditingValue formatEditUpdate(
@@ -131,17 +137,20 @@ class VndThousandsInputFormatter extends TextInputFormatter {
     TextEditingValue newValue,
   ) {
     final digits = newValue.text.replaceAll(RegExp(r'[^0-9]'), '');
+    final sign = allowNegative && newValue.text.startsWith('-') ? '-' : '';
     if (digits.isEmpty) {
-      return const TextEditingValue();
+      return TextEditingValue(
+        text: sign,
+        selection: TextSelection.collapsed(offset: sign.length),
+      );
     }
     final parsed = int.tryParse(digits);
     if (parsed == null) {
       return oldValue;
     }
-    final formatted = CurrencyFormatter.formatThousands(
-      parsed,
-      separator: separator,
-    );
+    final formatted =
+        sign +
+        CurrencyFormatter.formatThousands(parsed, separator: separator);
     return TextEditingValue(
       text: formatted,
       selection: TextSelection.collapsed(offset: formatted.length),

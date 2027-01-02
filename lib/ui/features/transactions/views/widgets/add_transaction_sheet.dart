@@ -24,6 +24,9 @@ import 'package:cash_flow/ui/components/organisms/cashflow_map_view.dart';
 import 'package:cash_flow/ui/components/organisms/cashflow_sheet_header.dart';
 import 'package:cash_flow/ui/features/settings/views/category_tag_manager_screen.dart';
 import 'package:cash_flow/ui/features/transactions/views/widgets/calculator_keypad.dart';
+import 'package:cash_flow/ui/components/atoms/oc_motion.dart';
+import 'package:cash_flow/ui/components/organisms/oc_reaction.dart';
+import 'package:cash_flow/ui/components/molecules/app_segmented_control.dart';
 
 class AddTransactionSheet extends StatefulWidget {
   const AddTransactionSheet({
@@ -41,6 +44,7 @@ class AddTransactionSheet extends StatefulWidget {
     this.templateService,
     this.learnedCategoryService,
     this.initialIsRecurring = false,
+    this.saveLocation = true,
   });
 
   final ValueChanged<CashEntry> onSave;
@@ -56,6 +60,10 @@ class AddTransactionSheet extends StatefulWidget {
   final TemplateService? templateService;
   final LearnedCategoryService? learnedCategoryService;
   final bool initialIsRecurring;
+
+  /// Whether a new transaction starts with its location attached. An existing
+  /// one keeps whatever it was saved with.
+  final bool saveLocation;
 
   @override
   State<AddTransactionSheet> createState() => _AddTransactionSheetState();
@@ -115,7 +123,7 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
     _category = e?.category ?? widget.initialCategory ?? 'Food';
     _wallet = e?.walletName ?? widget.initialWallet ?? 'Tiền mặt';
     _photoPaths = List<String>.from(e?.photoPaths ?? const []);
-    _attachLocation = e?.hasLocation ?? true;
+    _attachLocation = e?.hasLocation ?? widget.saveLocation;
     _latitude = e?.latitude;
     _longitude = e?.longitude;
     _locationNameController = TextEditingController(
@@ -184,10 +192,17 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
       setState(() {
         _photoPaths.addAll(files.map((f) => f.path));
       });
+      _celebratePhoto();
     } catch (_) {
       // Ignore if picker is unavailable on current platform.
     }
   }
+
+  void _celebratePhoto() => OcReaction.show(
+    context,
+    OcMotion.photo,
+    message: 'Đã đính kèm ảnh',
+  );
 
   Future<void> _captureFromCamera() async {
     try {
@@ -199,6 +214,7 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
       setState(() {
         _photoPaths.add(file.path);
       });
+      _celebratePhoto();
     } catch (_) {
       // Ignore if camera is unavailable on current platform.
     }
@@ -378,7 +394,24 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
       await widget.templateService!.saveTemplate(schedule);
       if (!mounted) return;
     }
+    if (existing == null) _celebrateSave(amount);
     Navigator.of(context).pop();
+  }
+
+  // shortcut: fixed large-expense threshold, derive it from the user's own
+  // spending when per-user statistics are available.
+  static const _largeExpense = 5000000;
+
+  void _celebrateSave(int amount) {
+    final (motion, message) = switch (_type) {
+      CashEntryType.income => (OcMotion.income, 'Tiền về rồi!'),
+      CashEntryType.expense when amount >= _largeExpense => (
+        OcMotion.expenseBig,
+        'Khoản này nặng vỏ đấy!',
+      ),
+      CashEntryType.expense => (OcMotion.save, 'Đã cất vào vỏ'),
+    };
+    OcReaction.show(context, motion, message: message);
   }
 
   @override
@@ -457,32 +490,21 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      SizedBox(
-                        width: double.infinity,
-                        child: SegmentedButton<CashEntryType>(
-                          style: SegmentedButton.styleFrom(
-                            visualDensity: VisualDensity.compact,
-                            selectedBackgroundColor: activeTypeColor.withValues(
-                              alpha: 0.14,
-                            ),
-                            selectedForegroundColor: activeTypeColor,
+                      AppSegmentedControl<CashEntryType>(
+                        selected: _type,
+                        onChanged: (type) => setState(() => _type = type),
+                        options: const [
+                          AppSegmentOption(
+                            value: CashEntryType.expense,
+                            label: 'Chi tiêu',
+                            icon: LucideIcons.arrowUpRight,
                           ),
-                          segments: const [
-                            ButtonSegment(
-                              value: CashEntryType.expense,
-                              label: Text('Chi tiêu'),
-                              icon: Icon(Icons.north_east_rounded, size: 15),
-                            ),
-                            ButtonSegment(
-                              value: CashEntryType.income,
-                              label: Text('Thu nhập'),
-                              icon: Icon(Icons.south_west_rounded, size: 15),
-                            ),
-                          ],
-                          selected: {_type},
-                          onSelectionChanged: (s) =>
-                              setState(() => _type = s.first),
-                        ),
+                          AppSegmentOption(
+                            value: CashEntryType.income,
+                            label: 'Thu nhập',
+                            icon: LucideIcons.arrowDownLeft,
+                          ),
+                        ],
                       ),
                       const AppGap.xs(),
                       TextField(
@@ -713,8 +735,8 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
                                       Image.asset(
                                         AppIconCatalog.assetFor(cat.iconKey) ??
                                             'assets/icons/tag.png',
-                                        width: 16,
-                                        height: 16,
+                                        width: 22,
+                                        height: 22,
                                         fit: BoxFit.contain,
                                         errorBuilder: (_, _, _) => Icon(
                                           AppIconCatalog.iconFor(cat.iconKey),
@@ -920,7 +942,7 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
                               horizontal: AppSpacing.sm,
                             ),
                             decoration: BoxDecoration(
-                              color: scheme.primary.withValues(alpha: 0.05),
+                              color: AppColors.lightSoftSurface,
                               borderRadius: BorderRadius.circular(AppRadius.md),
                               border: Border.all(
                                 color: scheme.primary.withValues(alpha: 0.25),
@@ -1087,12 +1109,10 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
                                   ? null
                                   : _fetchCurrentLocation,
                               icon: _fetchingLocation
-                                  ? const SizedBox(
-                                      width: 15,
-                                      height: 15,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                      ),
+                                  ? const OcMotionPlayer(
+                                      OcMotion.pin,
+                                      size: 32,
+                                      loop: true,
                                     )
                                   : Icon(
                                       Icons.my_location_rounded,
@@ -1713,7 +1733,7 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
         vertical: AppSpacing.xs,
       ),
       decoration: BoxDecoration(
-        color: scheme.primary.withValues(alpha: 0.08),
+        color: AppColors.goldSoft,
         borderRadius: BorderRadius.circular(AppRadius.sm),
       ),
       child: Row(
@@ -1755,7 +1775,7 @@ class _WalletPill extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final isLight = Theme.of(context).brightness == Brightness.light;
     final bg = selected
-        ? scheme.primary.withValues(alpha: isLight ? 0.12 : 0.22)
+        ? AppColors.goldSoft
         : (isLight ? AppColors.lightSoftSurface : AppColors.darkSoftSurface);
     final border = selected
         ? scheme.primary

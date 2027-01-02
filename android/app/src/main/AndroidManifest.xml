@@ -63,6 +63,9 @@
             </intent-filter>
         </receiver>
         <receiver
+            android:name=".DebtReminderReceiver"
+            android:exported="false" />
+        <receiver
             android:name=".TodayExpenseWidgetProvider"
             android:exported="true"
             android:label="@string/widget_today_label">

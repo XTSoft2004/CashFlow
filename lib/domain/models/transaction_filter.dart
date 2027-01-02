@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:cash_flow/domain/models/cash_entry.dart';
+import 'package:cash_flow/domain/models/debt.dart';
+import 'package:cash_flow/domain/models/wallet_transfer.dart';
 
 enum DateFilterPreset {
   all,
@@ -114,10 +116,64 @@ class TransactionFilter {
       final inTags = entry.tags.any((t) => t.toLowerCase().contains(query));
       if (!inTitle && !inNote && !inLocation && !inTags) return false;
     }
+    return _matchesDate(entry.occurredAt, now);
+  }
 
+  bool matchesTransfer(WalletTransfer transfer, {DateTime? now}) =>
+      _matchesMove(
+        wallets: [transfer.fromWallet, transfer.toWallet],
+        amount: transfer.amount,
+        text:
+            'chuyển khoản ${transfer.fromWallet} ${transfer.toWallet} '
+            '${transfer.note ?? ''}',
+        at: transfer.occurredAt,
+        now: now,
+      );
+
+  bool matchesDebt(DebtMove move, {DateTime? now}) {
+    final DebtMove(:debt, :walletName, :payment) = move;
+    final kind = payment != null
+        ? 'trả nợ'
+        : debt.direction == DebtDirection.lent
+        ? 'cho vay'
+        : 'đi vay';
+    return _matchesMove(
+      wallets: [?walletName],
+      amount: move.amount,
+      text: 'vay nợ $kind ${debt.person} ${walletName ?? ''} ${debt.note ?? ''}',
+      at: move.occurredAt,
+      now: now,
+    );
+  }
+
+  /// Transfers and loans are neither income nor expense and have no category,
+  /// source, photo or place, so asking for any of those leaves them out.
+  bool _matchesMove({
+    required List<String> wallets,
+    required int amount,
+    required String text,
+    required DateTime at,
+    DateTime? now,
+  }) {
+    if (type != null ||
+        category != null ||
+        source != null ||
+        onlyWithPhotos ||
+        onlyWithLocation) {
+      return false;
+    }
+    if (walletName != null && !wallets.contains(walletName)) return false;
+    if (minAmount != null && amount < minAmount!) return false;
+    if (maxAmount != null && amount > maxAmount!) return false;
+    final query = searchQuery.trim().toLowerCase();
+    if (query.isNotEmpty && !text.toLowerCase().contains(query)) return false;
+    return _matchesDate(at, now);
+  }
+
+  bool _matchesDate(DateTime d, DateTime? now) {
     if (startDate != null) {
       final start = DateTime(startDate!.year, startDate!.month, startDate!.day);
-      if (entry.occurredAt.isBefore(start)) return false;
+      if (d.isBefore(start)) return false;
     }
     if (endDate != null) {
       final endExclusive = DateTime(
@@ -125,18 +181,17 @@ class TransactionFilter {
         endDate!.month,
         endDate!.day,
       ).add(const Duration(days: 1));
-      if (!entry.occurredAt.isBefore(endExclusive)) return false;
+      if (!d.isBefore(endExclusive)) return false;
     }
-    if (selectedYear != null && entry.occurredAt.year != selectedYear!) {
+    if (selectedYear != null && d.year != selectedYear!) {
       return false;
     }
-    if (selectedMonth != null && entry.occurredAt.month != selectedMonth!) {
+    if (selectedMonth != null && d.month != selectedMonth!) {
       return false;
     }
 
     if (datePreset != DateFilterPreset.all) {
       final ref = now ?? DateTime.now();
-      final d = entry.occurredAt;
       switch (datePreset) {
         case DateFilterPreset.all:
           break;

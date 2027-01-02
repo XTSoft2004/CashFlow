@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:cash_flow/core/theme/app_colors.dart';
 import 'package:cash_flow/core/theme/app_tokens.dart';
 
-/// Custom Editorial Ledger toggle switch replacing stock Material [Switch].
+/// Carved toggle switch replacing stock Material [Switch].
 class AppSwitch extends StatelessWidget {
   const AppSwitch({
     super.key,
@@ -15,13 +15,9 @@ class AppSwitch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final isLight = Theme.of(context).brightness == Brightness.light;
-    final trackBg = value ? scheme.primary : AppColors.softSurfaceFor(context);
-    final borderColor = value ? scheme.primary : AppColors.borderFor(context);
-    final thumbColor = value
-        ? scheme.onPrimary
-        : (isLight ? AppColors.lightCard : AppColors.darkInkSecondary);
+    final trackBg = value ? AppColors.leaf : AppColors.softSurfaceFor(context);
+    const borderColor = AppColors.ink;
+    final thumbColor = value ? AppColors.cream : AppColors.lightCard;
 
     return Semantics(
       toggled: value,
@@ -34,25 +30,31 @@ class AppSwitch extends StatelessWidget {
           child: AnimatedContainer(
             duration: AppDurations.fast,
             curve: Curves.easeOutCubic,
-            width: 44,
-            height: 24,
+            width: 48,
+            height: 28,
             padding: const EdgeInsets.all(2),
             decoration: BoxDecoration(
               color: trackBg,
               borderRadius: AppRadius.chip,
-              border: Border.all(color: borderColor),
+              border: Border.all(
+                color: borderColor,
+                width: AppStroke.carved,
+              ),
             ),
             child: AnimatedAlign(
               duration: AppDurations.fast,
               curve: Curves.easeOutCubic,
               alignment: value ? Alignment.centerRight : Alignment.centerLeft,
               child: Container(
-                width: 18,
-                height: 18,
+                width: 19,
+                height: 19,
                 decoration: BoxDecoration(
                   color: thumbColor,
                   shape: BoxShape.circle,
-                  boxShadow: AppShadows.subtle(isLight),
+                  border: Border.all(
+                    color: borderColor,
+                    width: AppStroke.carved,
+                  ),
                 ),
               ),
             ),

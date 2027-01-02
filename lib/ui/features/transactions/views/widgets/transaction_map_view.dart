@@ -5,6 +5,7 @@ import 'package:cash_flow/core/utils/currency_formatter.dart';
 import 'package:cash_flow/core/utils/location_clusterer.dart';
 import 'package:cash_flow/ui/components/atoms/app_gap.dart';
 import 'package:cash_flow/ui/components/molecules/app_card.dart';
+import 'package:cash_flow/ui/components/atoms/oc_mascot.dart';
 import 'package:cash_flow/ui/components/molecules/empty_state.dart';
 import 'package:cash_flow/ui/components/organisms/cashflow_map_view.dart';
 import 'package:cash_flow/ui/features/dashboard/views/widgets/cash_entry_list_item.dart';
@@ -28,7 +29,7 @@ class TransactionMapView extends StatelessWidget {
   Widget build(BuildContext context) {
     if (clusters.isEmpty) {
       return const EmptyState(
-        icon: Icons.map_outlined,
+        pose: OcPose.emptyMap,
         title: 'Chưa có giao dịch gắn vị trí',
         subtitle: 'Bật GPS khi thêm giao dịch để xem bản đồ chi tiêu.',
       );

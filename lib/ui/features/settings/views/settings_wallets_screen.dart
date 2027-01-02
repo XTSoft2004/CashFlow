@@ -7,7 +7,6 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 import 'package:cash_flow/core/theme/app_colors.dart';
 import 'package:cash_flow/core/theme/app_tokens.dart';
-import 'package:cash_flow/core/utils/bank_notification_parser.dart';
 import 'package:cash_flow/core/utils/currency_formatter.dart';
 import 'package:cash_flow/data/services/template_service.dart';
 import 'package:cash_flow/domain/repositories/category_tag_repository.dart';
@@ -21,9 +20,14 @@ import 'package:cash_flow/ui/components/organisms/cashflow_header.dart';
 import 'package:cash_flow/ui/components/organisms/section_header.dart';
 import 'package:cash_flow/ui/features/analytics/view_models/analytics_view_model.dart';
 import 'package:cash_flow/ui/features/auto_sync/view_models/auto_sync_view_model.dart';
+import 'package:cash_flow/ui/features/debt/view_models/debt_view_model.dart';
 import 'package:cash_flow/ui/features/settings/view_models/settings_view_model.dart';
 import 'package:cash_flow/ui/features/settings/views/budget_manager_screen.dart';
 import 'package:cash_flow/ui/features/settings/views/category_tag_manager_screen.dart';
+import 'package:cash_flow/ui/features/settings/views/widgets/wallet_balance_dialog.dart';
+import 'package:cash_flow/ui/components/atoms/oc_mascot.dart';
+import 'package:cash_flow/ui/components/atoms/oc_motion.dart';
+import 'package:cash_flow/ui/components/molecules/confirm_dialog.dart';
 
 class SettingsWalletsScreen extends StatefulWidget {
   const SettingsWalletsScreen({
@@ -33,6 +37,8 @@ class SettingsWalletsScreen extends StatefulWidget {
     this.analyticsViewModel,
     this.autoSyncViewModel,
     this.templateService,
+    this.debtViewModel,
+    this.onOpenDebts,
   });
 
   final SettingsViewModel viewModel;
@@ -40,6 +46,8 @@ class SettingsWalletsScreen extends StatefulWidget {
   final AnalyticsViewModel? analyticsViewModel;
   final AutoSyncViewModel? autoSyncViewModel;
   final TemplateService? templateService;
+  final DebtViewModel? debtViewModel;
+  final VoidCallback? onOpenDebts;
 
   @override
   State<SettingsWalletsScreen> createState() => _SettingsWalletsScreenState();
@@ -58,33 +66,42 @@ class _SettingsWalletsScreenState extends State<SettingsWalletsScreen> {
   }
 
   Future<void> _confirmClearAllTransactions(int count) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogCtx) => AlertDialog(
-        title: const Text('Xoá toàn bộ giao dịch?'),
-        content: Text(
-          'Hành động này sẽ xoá vĩnh viễn $count giao dịch và đặt số dư các ví về 0 đ. Không thể hoàn tác.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogCtx).pop(false),
-            child: const Text('Huỷ'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: AppColors.expenseFor(dialogCtx),
-            ),
-            onPressed: () => Navigator.of(dialogCtx).pop(true),
-            child: const Text('Xoá tất cả'),
-          ),
-        ],
-      ),
+    final confirmed = await showConfirmDialog(
+      context,
+      title: 'Xoá toàn bộ giao dịch?',
+      message:
+          'Hành động này sẽ xoá vĩnh viễn $count giao dịch và đặt số dư các ví về 0 đ. Sổ vay nợ vẫn giữ nguyên. Không thể hoàn tác.',
+      confirmLabel: 'Xoá tất cả',
+      cancelLabel: 'Huỷ',
+      pose: OcPose.deleteAll,
     );
-    if (confirmed != true || !mounted) return;
+    if (!confirmed || !mounted) return;
     final deleted = await widget.viewModel.clearAllTransactions();
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text('Đã xoá $deleted giao dịch.')),
+    );
+  }
+
+  Future<void> _editBalance(String walletName, int balance) async {
+    final next = await showWalletBalanceDialog(
+      context,
+      walletName: walletName,
+      balance: balance,
+    );
+    if (next == null || next == balance) return;
+    final result = await widget.viewModel.setWalletBalance(walletName, next);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          result.when(
+            ok: (_) =>
+                'Số dư $walletName: ${CurrencyFormatter.formatVnd(next)}',
+            err: (_) => 'Chưa lưu được số dư. Bạn thử lại nhé.',
+          ),
+        ),
+      ),
     );
   }
 
@@ -105,7 +122,7 @@ class _SettingsWalletsScreenState extends State<SettingsWalletsScreen> {
         if (!mounted) return;
         if (saved == true) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Đã lưu file $fileName thành công.')),
+            const SnackBar(content: Text('Đã lưu file CSV thành công.')),
           );
         }
         return;
@@ -275,6 +292,7 @@ class _SettingsWalletsScreenState extends State<SettingsWalletsScreen> {
                           return SizedBox(
                             width: 174,
                             child: AppCard(
+                              onTap: () => _editBalance(w.name, w.balance),
                               padding: const EdgeInsets.all(AppSpacing.sm),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -301,17 +319,13 @@ class _SettingsWalletsScreenState extends State<SettingsWalletsScreen> {
                                               ),
                                         ),
                                       ),
-                                      if (BankNotificationParser.supportsAutoSync(
-                                        w.name,
-                                      ))
-                                        Tooltip(
-                                          message: 'Hỗ trợ tự động ghi chép',
-                                          child: Icon(
-                                            LucideIcons.zap,
-                                            size: 13,
-                                            color: AppColors.incomeFor(context),
-                                          ),
-                                        ),
+                                      const AppGap.xxs(),
+                                      Icon(
+                                        LucideIcons.pencil,
+                                        size: 16,
+                                        color: scheme.primary,
+                                        semanticLabel: 'Chỉnh số dư',
+                                      ),
                                     ],
                                   ),
                                   FittedBox(
@@ -421,6 +435,20 @@ class _SettingsWalletsScreenState extends State<SettingsWalletsScreen> {
                             },
                           ),
                         ],
+                        if (widget.debtViewModel case final debts?) ...[
+                          const Divider(),
+                          ListenableBuilder(
+                            listenable: debts,
+                            builder: (context, _) => _SettingsNavTile(
+                              icon: LucideIcons.handCoins,
+                              title: 'Sổ vay nợ',
+                              subtitle: debts.state.open.isEmpty
+                                  ? 'Cho vay, đi vay, trả dần & nhắc hạn'
+                                  : '${debts.state.open.length} khoản chưa xong',
+                              onTap: () => widget.onOpenDebts?.call(),
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   );
@@ -488,6 +516,16 @@ class _SettingsWalletsScreenState extends State<SettingsWalletsScreen> {
                     value: state.hideAmountInNotifications,
                     onChanged: widget.viewModel.toggleHideInNotifications,
                   ),
+                  const Divider(),
+                  _SettingsSwitchTile(
+                    icon: LucideIcons.mapPin,
+                    title: 'Lưu vị trí mỗi giao dịch',
+                    subtitle: state.saveLocation
+                        ? 'Giao dịch mới được ghim lên bản đồ'
+                        : 'Giao dịch mới không kèm vị trí',
+                    value: state.saveLocation,
+                    onChanged: widget.viewModel.toggleSaveLocation,
+                  ),
                 ],
               ),
             ),
@@ -504,7 +542,7 @@ class _SettingsWalletsScreenState extends State<SettingsWalletsScreen> {
                   _SettingsNavTile(
                     icon: LucideIcons.upload,
                     title: 'Nhập dữ liệu CSV',
-                    subtitle: 'Khôi phục giao dịch & ảnh từ CSV đã xuất',
+                    subtitle: 'Khôi phục mọi thứ có trong file đã xuất',
                     onTap: _showCsvImportDialog,
                   ),
                   const Divider(),
@@ -512,7 +550,7 @@ class _SettingsWalletsScreenState extends State<SettingsWalletsScreen> {
                     icon: LucideIcons.download,
                     title: 'Xuất dữ liệu CSV',
                     subtitle:
-                        '${state.entries.length} giao dịch · Lưu file .csv kèm ảnh Base64',
+                        '${state.entries.length} giao dịch, kèm chuyển khoản, vay nợ, số dư & ảnh',
                     onTap: () => _exportCsvToFile(state.exportCsv()),
                   ),
                   const Divider(),
@@ -537,23 +575,7 @@ class _SettingsWalletsScreenState extends State<SettingsWalletsScreen> {
               padding: const EdgeInsets.all(AppSpacing.md),
               child: Row(
                 children: [
-                  Container(
-                    width: 44,
-                    height: 44,
-                    padding: const EdgeInsets.all(3),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(AppRadius.md),
-                      border: Border.all(
-                        color: Theme.of(context).dividerColor
-                            .withValues(alpha: 0.4),
-                      ),
-                    ),
-                    child: Image.asset(
-                      'assets/branding/cashflow_logo.png',
-                      fit: BoxFit.contain,
-                    ),
-                  ),
+                  const OcMascot(OcPose.firstEntry, size: 84),
                   const AppGap.sm(),
                   Expanded(
                     child: Column(
@@ -565,7 +587,7 @@ class _SettingsWalletsScreenState extends State<SettingsWalletsScreen> {
                               ?.copyWith(fontWeight: FontWeight.w700),
                         ),
                         Text(
-                          'Quản lý thu chi cá nhân · Phiên bản 1.0.0',
+                          'Quản lý thu chi cá nhân',
                           style: Theme.of(context).textTheme.bodySmall
                               ?.copyWith(
                                 color: Theme.of(context)
@@ -629,6 +651,27 @@ class _SettingsWalletsScreenState extends State<SettingsWalletsScreen> {
   }
 }
 
+class _SettingsIcon extends StatelessWidget {
+  const _SettingsIcon({required this.icon, this.color});
+
+  final IconData icon;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final tint = color;
+    return Container(
+      width: 36,
+      height: 36,
+      decoration: BoxDecoration(
+        color: tint?.withValues(alpha: 0.12) ?? AppColors.goldSoft,
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+      ),
+      child: Icon(icon, size: 18, color: tint ?? AppColors.ink),
+    );
+  }
+}
+
 class _SettingsNavTile extends StatelessWidget {
   const _SettingsNavTile({
     required this.icon,
@@ -657,7 +700,7 @@ class _SettingsNavTile extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
         child: Row(
           children: [
-            Icon(icon, size: 18, color: tintColor ?? scheme.onSurfaceVariant),
+            _SettingsIcon(icon: icon, color: tintColor),
             const AppGap.sm(),
             Expanded(
               child: Column(
@@ -700,28 +743,44 @@ class _SettingsSwitchTile extends StatelessWidget {
     required this.title,
     required this.value,
     required this.onChanged,
+    this.subtitle,
   });
 
   final IconData icon;
   final String title;
+  final String? subtitle;
   final bool value;
   final ValueChanged<bool> onChanged;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
       child: Row(
         children: [
-          Icon(icon, size: 18, color: scheme.onSurfaceVariant),
+          _SettingsIcon(icon: icon),
           const AppGap.sm(),
           Expanded(
-            child: Text(
-              title,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.titleSmall,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleSmall,
+                ),
+                if (subtitle != null)
+                  Text(
+                    subtitle!,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+              ],
             ),
           ),
           const AppGap.xs(),
@@ -787,7 +846,7 @@ class _CsvImportDialogState extends State<_CsvImportDialog> {
       setState(() {
         _current = current;
         _total = total;
-        _statusText = 'Đang khôi phục giao dịch ($current / $total)...';
+        _statusText = 'Đang khôi phục ($current / $total)...';
       });
     });
 
@@ -796,7 +855,7 @@ class _CsvImportDialogState extends State<_CsvImportDialog> {
       setState(() {
         _isWorking = false;
         _statusText = null;
-        _errorText = 'Không đọc được giao dịch hợp lệ nào từ file đã chọn.';
+        _errorText = 'Không đọc được dữ liệu hợp lệ nào từ file đã chọn.';
       });
       return;
     }
@@ -805,8 +864,8 @@ class _CsvImportDialogState extends State<_CsvImportDialog> {
       _isWorking = false;
       _current = _total;
       _statusText =
-          'Hoàn tất! Đã nhập ${result.imported} giao dịch'
-          '${result.skipped > 0 ? ' (bỏ qua ${result.skipped} trùng lặp)' : ''}.';
+          'Hoàn tất! Đã nhập ${result.imported} mục'
+          '${result.skipped > 0 ? ', bỏ qua ${result.skipped} mục' : ''}.';
     });
   }
 
@@ -824,9 +883,24 @@ class _CsvImportDialogState extends State<_CsvImportDialog> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          Center(
+            child: _isWorking
+                ? const OcMotionPlayer(
+                    OcMotion.import,
+                    size: 132,
+                    loop: true,
+                  )
+                : OcMascot(
+                    _statusText == null
+                        ? OcPose.restoreCsv
+                        : OcPose.saveSuccess,
+                    size: 132,
+                  ),
+          ),
+          const AppGap.xs(),
           if (!_isWorking && _statusText == null)
             Text(
-              'Chọn file backup .csv đã xuất trước đó để khôi phục toàn bộ giao dịch, vị trí và ảnh đính kèm.',
+              'Chọn file backup .csv đã xuất trước đó để khôi phục giao dịch, chuyển khoản, sổ vay nợ, số dư đã chỉnh, vị trí và ảnh.',
               style: textTheme.bodySmall?.copyWith(
                 color: scheme.onSurfaceVariant,
               ),

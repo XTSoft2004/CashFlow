@@ -1,7 +1,8 @@
 import 'dart:math' as math;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:cash_flow/core/theme/app_colors.dart';
 import 'package:cash_flow/core/utils/currency_formatter.dart';
+import 'package:cash_flow/ui/components/category_style_scope.dart';
 
 /// Lightweight custom-painted donut chart for category expense breakdown.
 class CategoryDonutChart extends StatelessWidget {
@@ -16,6 +17,9 @@ class CategoryDonutChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = {
+      for (final key in breakdown.keys) key: context.categoryColor(key),
+    };
     return Semantics(
       label:
           'Biểu đồ tỷ trọng chi tiêu, tổng chi ${CurrencyFormatter.formatVnd(totalExpense)}',
@@ -34,6 +38,7 @@ class CategoryDonutChart extends StatelessWidget {
                   size: const Size(148, 148),
                   painter: _DonutPainter(
                     breakdown: breakdown,
+                    colors: colors,
                     total: totalExpense,
                     progress: progress,
                     emptyColor:
@@ -86,12 +91,14 @@ class CategoryDonutChart extends StatelessWidget {
 class _DonutPainter extends CustomPainter {
   const _DonutPainter({
     required this.breakdown,
+    required this.colors,
     required this.total,
     required this.progress,
     required this.emptyColor,
   });
 
   final Map<String, int> breakdown;
+  final Map<String, Color> colors;
   final int total;
   final double progress;
   final Color emptyColor;
@@ -120,7 +127,7 @@ class _DonutPainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeWidth = strokeWidth
         ..strokeCap = StrokeCap.butt
-        ..color = AppColors.categoryColor(entry.key);
+        ..color = colors[entry.key]!;
 
       canvas.drawArc(
         Rect.fromCircle(center: center, radius: radius),
@@ -137,5 +144,6 @@ class _DonutPainter extends CustomPainter {
   bool shouldRepaint(covariant _DonutPainter oldDelegate) =>
       oldDelegate.progress != progress ||
       oldDelegate.total != total ||
-      oldDelegate.breakdown != breakdown;
+      oldDelegate.breakdown != breakdown ||
+      !mapEquals(oldDelegate.colors, colors);
 }

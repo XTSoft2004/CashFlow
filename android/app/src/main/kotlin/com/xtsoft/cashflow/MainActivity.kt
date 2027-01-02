@@ -176,6 +176,13 @@ class MainActivity : FlutterFragmentActivity() {
                         val entryId = call.argument<String>("entryId")
                         result.success(showTransactionNotification(title, body, entryId))
                     }
+                    "scheduleDebtReminders" -> {
+                        DebtReminders.replaceAll(
+                            applicationContext,
+                            call.arguments<List<Map<String, Any?>>>().orEmpty(),
+                        )
+                        result.success(true)
+                    }
                     "consumeTappedTransactionId" -> {
                         val id = pendingTappedEntryId
                         pendingTappedEntryId = null
@@ -496,7 +503,7 @@ class MainActivity : FlutterFragmentActivity() {
         }.getOrDefault(false)
         if (!launched) {
             pendingVoiceResult = null
-            result.success(null)
+            result.error("voice_unavailable", "No speech recognizer", null)
         }
     }
 
@@ -637,7 +644,7 @@ class MainActivity : FlutterFragmentActivity() {
         val notification = NotificationCompat.Builder(this, channelId)
             .setSmallIcon(R.drawable.ic_notification)
             .setLargeIcon(largeIcon)
-            .setColor(0xFF0E8F63.toInt())
+            .setColor(0xFF1E2357.toInt())
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))

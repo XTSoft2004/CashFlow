@@ -28,7 +28,7 @@
         android:ellipsize="end"
         android:maxLines="1"
         android:text="Quét VietQR"
-        android:textColor="#0F172A"
+        android:textColor="#1E2357"
         android:textSize="15sp"
         android:textStyle="bold" />
 
@@ -39,6 +39,6 @@
         android:ellipsize="end"
         android:maxLines="2"
         android:text="Mở nhanh camera &amp; ghi giao dịch"
-        android:textColor="#64748B"
+        android:textColor="#555A80"
         android:textSize="11sp" />
 </LinearLayout>

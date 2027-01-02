@@ -3,16 +3,21 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:cash_flow/core/theme/app_colors.dart';
 import 'package:cash_flow/core/theme/app_tokens.dart';
 import 'package:cash_flow/core/utils/currency_formatter.dart';
+import 'package:cash_flow/core/utils/day_label.dart';
 import 'package:cash_flow/data/services/template_service.dart';
 import 'package:cash_flow/domain/models/cash_entry.dart';
+import 'package:cash_flow/domain/models/debt.dart';
 import 'package:cash_flow/domain/models/transaction_template.dart';
+import 'package:cash_flow/domain/models/wallet_transfer.dart';
 import 'package:cash_flow/domain/repositories/category_tag_repository.dart';
 import 'package:cash_flow/ui/components/atoms/app_badge.dart';
 import 'package:cash_flow/ui/components/atoms/app_gap.dart';
 import 'package:cash_flow/ui/components/molecules/app_segmented_control.dart';
+import 'package:cash_flow/ui/components/atoms/oc_mascot.dart';
 import 'package:cash_flow/ui/components/molecules/empty_state.dart';
 import 'package:cash_flow/ui/components/organisms/cashflow_header.dart';
 import 'package:cash_flow/ui/features/dashboard/views/widgets/cash_entry_list_item.dart';
+import 'package:cash_flow/ui/features/debt/views/widgets/debt_move_list_item.dart';
 import 'package:cash_flow/ui/features/transactions/view_models/transactions_view_model.dart';
 import 'package:cash_flow/ui/features/transactions/views/transactions_map_screen.dart';
 import 'package:cash_flow/ui/features/transactions/views/widgets/add_transaction_sheet.dart';
@@ -21,6 +26,8 @@ import 'package:cash_flow/ui/features/transactions/views/widgets/recurring_trans
 import 'package:cash_flow/ui/features/transactions/views/widgets/transaction_calendar_view.dart';
 import 'package:cash_flow/ui/features/transactions/views/widgets/transaction_detail_sheet.dart';
 import 'package:cash_flow/ui/features/transactions/views/widgets/transaction_filter_sheet.dart';
+import 'package:cash_flow/ui/features/transfer/views/transfer_detail_sheet.dart';
+import 'package:cash_flow/ui/features/transfer/views/widgets/transfer_list_item.dart';
 
 class TransactionsScreen extends StatefulWidget {
   const TransactionsScreen({
@@ -28,11 +35,15 @@ class TransactionsScreen extends StatefulWidget {
     required this.viewModel,
     this.categoryTagRepository,
     this.templateService,
+    this.onOpenDebt,
   });
 
   final TransactionsViewModel viewModel;
   final CategoryTagRepository? categoryTagRepository;
   final TemplateService? templateService;
+
+  /// Opens the loan with this id.
+  final ValueChanged<String>? onOpenDebt;
 
   @override
   State<TransactionsScreen> createState() => _TransactionsScreenState();
@@ -119,6 +130,10 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
           final entries = activeMode == TransactionsViewMode.calendar
               ? state.monthEntries
               : state.filteredEntries;
+          final moveCount = activeMode == TransactionsViewMode.calendar
+              ? state.monthTransfers.length + state.monthDebtMoves.length
+              : state.filteredTransfers.length +
+                    state.filteredDebtMoves.length;
           final totalIncome = entries
               .where((e) => !e.isPending && e.type == CashEntryType.income)
               .fold<int>(0, (s, e) => s + e.amount);
@@ -191,7 +206,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                               Expanded(
                                 child: _CompactSummaryCell(
                                   label: 'Giao dịch',
-                                  value: '${entries.length}',
+                                  value: '${entries.length + moveCount}',
                                   color: Theme.of(context).colorScheme.onSurface,
                                 ),
                               ),
@@ -267,6 +282,11 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                       focusedMonth: state.focusedMonth,
                       selectedDay: state.selectedDay,
                       entries: state.monthEntries,
+                      transfers: state.monthTransfers,
+                      debtMoves: state.monthDebtMoves,
+                      onTapDebt: _openDebt,
+                      onTapTransfer: _openTransferDetail,
+                      onDeleteTransfer: widget.viewModel.deleteTransfer,
                       onSelectDay: widget.viewModel.selectDay,
                       onChangeMonth: widget.viewModel.changeMonth,
                       onPickMonth: widget.viewModel.setFocusedMonth,
@@ -290,6 +310,9 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                       onRefresh: widget.viewModel.load,
                       onTapEntry: (entry) => _openDetailSheet(context, entry),
                       onDelete: widget.viewModel.deleteEntry,
+                      onTapDebt: _openDebt,
+                      onTapTransfer: _openTransferDetail,
+                      onDeleteTransfer: widget.viewModel.deleteTransfer,
                     ),
                   },
                 ),
@@ -339,6 +362,14 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
       SnackBar(content: Text('Đã ghi "${template.title}" vào giao dịch')),
     );
   }
+
+  void _openDebt(DebtMove move) => widget.onOpenDebt?.call(move.debt.id);
+
+  void _openTransferDetail(WalletTransfer transfer) => showTransferDetail(
+    context,
+    transfer: transfer,
+    onDelete: () => widget.viewModel.deleteTransfer(transfer.id),
+  );
 
   void _openDetailSheet(BuildContext context, CashEntry entry) {
     showModalBottomSheet<void>(
@@ -423,15 +454,21 @@ class _DailyGroupedList extends StatefulWidget {
     required this.onRefresh,
     required this.onTapEntry,
     required this.onDelete,
+    required this.onTapDebt,
+    required this.onTapTransfer,
+    required this.onDeleteTransfer,
   });
 
-  final Map<DateTime, List<CashEntry>> grouped;
+  final Map<DateTime, List<LedgerItem>> grouped;
   final bool showMonthHeaders;
   final int filterCount;
   final VoidCallback onOpenFilter;
   final Future<void> Function() onRefresh;
   final ValueChanged<CashEntry> onTapEntry;
   final ValueChanged<String> onDelete;
+  final ValueChanged<DebtMove> onTapDebt;
+  final ValueChanged<WalletTransfer> onTapTransfer;
+  final ValueChanged<String> onDeleteTransfer;
 
   @override
   State<_DailyGroupedList> createState() => _DailyGroupedListState();
@@ -440,8 +477,8 @@ class _DailyGroupedList extends StatefulWidget {
 class _DailyGroupedListState extends State<_DailyGroupedList> {
   final Set<DateTime> _collapsedDays = <DateTime>{};
 
-  Map<DateTime, List<CashEntry>>? _indexedGroups;
-  List<({int dayIndex, CashEntry? entry, bool last})> _rows = const [];
+  Map<DateTime, List<LedgerItem>>? _indexedGroups;
+  List<({int dayIndex, LedgerItem? item, bool last})> _rows = const [];
   List<DateTime> _days = const [];
 
   void _indexRows() {
@@ -450,34 +487,16 @@ class _DailyGroupedListState extends State<_DailyGroupedList> {
     _days = widget.grouped.keys.toList(growable: false);
     _rows = [
       for (final (index, day) in _days.indexed) ...[
-        (dayIndex: index, entry: null, last: false),
+        (dayIndex: index, item: null, last: false),
         if (!_collapsedDays.contains(day))
-          for (final (row, entry) in widget.grouped[day]!.indexed)
+          for (final (row, item) in widget.grouped[day]!.indexed)
             (
               dayIndex: index,
-              entry: entry,
+              item: item,
               last: row == widget.grouped[day]!.length - 1,
             ),
       ],
     ];
-  }
-
-  static const _weekdays = [
-    'Thứ Hai',
-    'Thứ Ba',
-    'Thứ Tư',
-    'Thứ Năm',
-    'Thứ Sáu',
-    'Thứ Bảy',
-    'Chủ Nhật',
-  ];
-
-  String _weekdayLabel(DateTime day) {
-    final now = DateTime.now();
-    if (day.year == now.year && day.month == now.month && day.day == now.day) {
-      return 'Hôm nay';
-    }
-    return _weekdays[day.weekday - 1];
   }
 
   @override
@@ -488,9 +507,9 @@ class _DailyGroupedListState extends State<_DailyGroupedList> {
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           children: const [
-            SizedBox(height: 120),
+            SizedBox(height: AppSpacing.xl),
             EmptyState(
-              icon: LucideIcons.scrollText,
+              pose: OcPose.emptyTransactions,
               title: 'Chưa có giao dịch phù hợp',
               subtitle: 'Thử đổi bộ lọc hoặc bấm Thêm để ghi khoản mới',
             ),
@@ -521,7 +540,38 @@ class _DailyGroupedListState extends State<_DailyGroupedList> {
           final row = _rows[rowIndex];
           final index = row.dayIndex;
           final day = days[index];
-          final entry = row.entry;
+          final transfer = row.item?.transfer;
+          if (transfer != null) {
+            return Padding(
+              key: ValueKey(transfer.id),
+              padding: const EdgeInsets.only(
+                left: AppSpacing.md,
+                right: AppSpacing.sm,
+              ),
+              child: TransferListItem(
+                transfer: transfer,
+                showBottomDivider: !row.last,
+                onTap: () => widget.onTapTransfer(transfer),
+                onDelete: () => widget.onDeleteTransfer(transfer.id),
+              ),
+            );
+          }
+          final debt = row.item?.debt;
+          if (debt != null) {
+            return Padding(
+              key: ValueKey(debt.id),
+              padding: const EdgeInsets.only(
+                left: AppSpacing.md,
+                right: AppSpacing.sm,
+              ),
+              child: DebtMoveListItem(
+                move: debt,
+                showBottomDivider: !row.last,
+                onTap: () => widget.onTapDebt(debt),
+              ),
+            );
+          }
+          final entry = row.item?.entry;
           if (entry != null) {
             return Padding(
               key: ValueKey(entry.id),
@@ -540,6 +590,8 @@ class _DailyGroupedListState extends State<_DailyGroupedList> {
           }
           final items = widget.grouped[day]!;
           final dayNet = items
+              .map((item) => item.entry)
+              .nonNulls
               .where((entry) => !entry.isPending)
               .fold<int>(0, (sum, entry) => sum + entry.signedAmount);
           final netPrefix = dayNet > 0 ? '+' : '';
@@ -578,11 +630,8 @@ class _DailyGroupedListState extends State<_DailyGroupedList> {
                             vertical: 4,
                           ),
                           decoration: BoxDecoration(
-                            color: scheme.primary.withValues(alpha: 0.12),
+                            color: scheme.primary,
                             borderRadius: AppRadius.chip,
-                            border: Border.all(
-                              color: scheme.primary.withValues(alpha: 0.25),
-                            ),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
@@ -590,7 +639,7 @@ class _DailyGroupedListState extends State<_DailyGroupedList> {
                               Icon(
                                 LucideIcons.calendar,
                                 size: 12,
-                                color: scheme.primary,
+                                color: scheme.onPrimary,
                               ),
                               const SizedBox(width: 5),
                               Flexible(
@@ -599,7 +648,7 @@ class _DailyGroupedListState extends State<_DailyGroupedList> {
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: textTheme.labelSmall?.copyWith(
-                                    color: scheme.primary,
+                                    color: scheme.onPrimary,
                                     fontWeight: FontWeight.w700,
                                     fontFeatures: const [
                                       FontFeature.tabularFigures(),
@@ -624,12 +673,12 @@ class _DailyGroupedListState extends State<_DailyGroupedList> {
                           ),
                           decoration: BoxDecoration(
                             color: widget.filterCount > 0
-                                ? scheme.primary.withValues(alpha: 0.14)
+                                ? AppColors.gold
                                 : softBg,
                             borderRadius: AppRadius.chip,
                             border: Border.all(
                               color: widget.filterCount > 0
-                                  ? scheme.primary.withValues(alpha: 0.35)
+                                  ? scheme.primary
                                   : borderColor,
                             ),
                           ),
@@ -693,7 +742,7 @@ class _DailyGroupedListState extends State<_DailyGroupedList> {
                         borderRadius: BorderRadius.circular(AppRadius.md),
                         border: Border.all(
                           color: isToday
-                              ? scheme.primary.withValues(alpha: 0.45)
+                              ? scheme.primary
                               : borderColor,
                         ),
                       ),
@@ -707,7 +756,7 @@ class _DailyGroupedListState extends State<_DailyGroupedList> {
                               borderRadius: BorderRadius.circular(AppRadius.md),
                               border: Border.all(
                                 color: isToday
-                                    ? scheme.primary.withValues(alpha: 0.65)
+                                    ? scheme.primary
                                     : borderColor,
                               ),
                             ),
@@ -723,9 +772,7 @@ class _DailyGroupedListState extends State<_DailyGroupedList> {
                                     alignment: Alignment.center,
                                     color: isToday
                                         ? scheme.primary
-                                        : scheme.primary.withValues(
-                                            alpha: 0.18,
-                                          ),
+                                        : AppColors.goldSoft,
                                     child: FittedBox(
                                       fit: BoxFit.scaleDown,
                                       child: Text(
@@ -773,7 +820,7 @@ class _DailyGroupedListState extends State<_DailyGroupedList> {
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Text(
-                                  _weekdayLabel(day),
+                                  dayLabel(day),
                                   style: textTheme.labelMedium?.copyWith(
                                     color: scheme.onSurface,
                                     fontWeight: FontWeight.w600,
