@@ -1,0 +1,9 @@
+CashFlow  /  Chuyển động của Ốc  /  41–60
+
+assets/_incoming/anim/ chứa 20 bảng PNG nền trong suốt, kích thước 1024 × 1024 px.
+Mỗi bảng gồm 4 khung 512 × 512 px. Hàng trên là khung 1 và 2, hàng dưới là khung 3 và 4.
+extras/frames/ chứa 80 PNG tách sẵn, phân theo tên chuyển động. Chỉ cần chọn một trong hai cách lưu ảnh khi đóng gói app. Giữ nguyên khung vuông để không thay đổi vị trí nhân vật.
+
+Trong motion.json, durationMs là thời gian phát cả 4 khung, tính bằng mili giây. Giá trị null nghĩa là tài liệu chưa chỉ định thời lượng. Với mode loop, lặp đến khi tác vụ hoàn tất. Với idle, phát một lần sau mỗi 8–15 giây. Khi hiện lại số tiền, phát hide theo thứ tự 4, 3, 2, 1.
+
+Cho phép chạm để bỏ qua và dùng ảnh tĩnh khi thiết bị bật giảm chuyển động. Các hiệu ứng giao diện thực hiện bằng code không nằm trong gói hình.

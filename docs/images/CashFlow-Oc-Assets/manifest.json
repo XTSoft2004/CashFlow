@@ -1,0 +1,387 @@
+{
+  "assets": [
+    {
+      "number": 1,
+      "path": "assets/_incoming/mascot/oc_sheet.png",
+      "width": 1536,
+      "height": 1024,
+      "transparent": false,
+      "usage": "Chỉ làm ảnh tham chiếu, không đưa vào app"
+    },
+    {
+      "number": 2,
+      "path": "assets/_incoming/branding/app_icon.png",
+      "width": 1024,
+      "height": 1024,
+      "transparent": false,
+      "usage": "Icon app Android, iOS, macOS, web; tôi sẽ tự cắt mọi kích thước"
+    },
+    {
+      "number": 3,
+      "path": "assets/_incoming/branding/logo_mark.png",
+      "width": 1024,
+      "height": 1024,
+      "transparent": true,
+      "usage": "Đầu trang Tổng quan, splash hệ thống, màn quyền, mục Giới thiệu, lớp trước của icon Android"
+    },
+    {
+      "number": 4,
+      "path": "assets/_incoming/branding/logo_mono.png",
+      "width": 1024,
+      "height": 1024,
+      "transparent": true,
+      "usage": "Icon thông báo Android và icon đơn sắc Android 13+"
+    },
+    {
+      "number": 5,
+      "path": "assets/_incoming/mascot/splash.png",
+      "width": 1024,
+      "height": 1024,
+      "transparent": true,
+      "usage": "Màn chào"
+    },
+    {
+      "number": 6,
+      "path": "assets/_incoming/mascot/lock.png",
+      "width": 1024,
+      "height": 1024,
+      "transparent": true,
+      "usage": "Màn khóa vân tay/khuôn mặt"
+    },
+    {
+      "number": 7,
+      "path": "assets/_incoming/mascot/permission_hero.png",
+      "width": 1024,
+      "height": 1024,
+      "transparent": true,
+      "usage": "Màn thiết lập quyền, lúc chưa cấp đủ"
+    },
+    {
+      "number": 8,
+      "path": "assets/_incoming/mascot/permission_done.png",
+      "width": 1024,
+      "height": 1024,
+      "transparent": true,
+      "usage": "Màn thiết lập quyền, khi đủ 4/4"
+    },
+    {
+      "number": 9,
+      "path": "assets/_incoming/mascot/first_entry.png",
+      "width": 1024,
+      "height": 1024,
+      "transparent": true,
+      "usage": "Tổng quan khi chưa có giao dịch nào (mới)"
+    },
+    {
+      "number": 10,
+      "path": "assets/_incoming/mascot/empty_transactions.png",
+      "width": 1024,
+      "height": 1024,
+      "transparent": true,
+      "usage": "Giao dịch: bộ lọc không có kết quả"
+    },
+    {
+      "number": 11,
+      "path": "assets/_incoming/mascot/empty_day.png",
+      "width": 1024,
+      "height": 1024,
+      "transparent": true,
+      "usage": "Lịch: ngày không có giao dịch"
+    },
+    {
+      "number": 12,
+      "path": "assets/_incoming/mascot/empty_recurring.png",
+      "width": 1024,
+      "height": 1024,
+      "transparent": true,
+      "usage": "Định kỳ và Quản lý mẫu khi trống"
+    },
+    {
+      "number": 13,
+      "path": "assets/_incoming/mascot/empty_map.png",
+      "width": 1024,
+      "height": 1024,
+      "transparent": true,
+      "usage": "Bản đồ khi chưa có giao dịch gắn vị trí"
+    },
+    {
+      "number": 14,
+      "path": "assets/_incoming/mascot/empty_analytics.png",
+      "width": 1024,
+      "height": 1024,
+      "transparent": true,
+      "usage": "Thống kê khi chưa có dữ liệu"
+    },
+    {
+      "number": 15,
+      "path": "assets/_incoming/mascot/empty_budget.png",
+      "width": 1024,
+      "height": 1024,
+      "transparent": true,
+      "usage": "Hạn mức khi trống"
+    },
+    {
+      "number": 16,
+      "path": "assets/_incoming/mascot/empty_wallet.png",
+      "width": 1024,
+      "height": 1024,
+      "transparent": true,
+      "usage": "Quản lý ví khi trống"
+    },
+    {
+      "number": 17,
+      "path": "assets/_incoming/mascot/empty_category.png",
+      "width": 1024,
+      "height": 1024,
+      "transparent": true,
+      "usage": "Quản lý danh mục khi trống"
+    },
+    {
+      "number": 18,
+      "path": "assets/_incoming/mascot/empty_tag.png",
+      "width": 1024,
+      "height": 1024,
+      "transparent": true,
+      "usage": "Quản lý tag khi trống"
+    },
+    {
+      "number": 19,
+      "path": "assets/_incoming/mascot/empty_review.png",
+      "width": 1024,
+      "height": 1024,
+      "transparent": true,
+      "usage": "Duyệt giao dịch tự động khi không còn mục chờ"
+    },
+    {
+      "number": 20,
+      "path": "assets/_incoming/mascot/auto_sync.png",
+      "width": 1024,
+      "height": 1024,
+      "transparent": true,
+      "usage": "Tự động & QR, đồng bộ email/thông báo"
+    },
+    {
+      "number": 21,
+      "path": "assets/_incoming/mascot/qr_waiting.png",
+      "width": 1024,
+      "height": 1024,
+      "transparent": true,
+      "usage": "Chờ xác nhận sau khi chuyển khoản VietQR"
+    },
+    {
+      "number": 22,
+      "path": "assets/_incoming/mascot/camera_denied.png",
+      "width": 1024,
+      "height": 1024,
+      "transparent": true,
+      "usage": "Máy quét QR khi không có quyền camera"
+    },
+    {
+      "number": 23,
+      "path": "assets/_incoming/mascot/restore_csv.png",
+      "width": 1024,
+      "height": 1024,
+      "transparent": true,
+      "usage": "Nhập/xuất dữ liệu CSV"
+    },
+    {
+      "number": 24,
+      "path": "assets/_incoming/mascot/delete_all.png",
+      "width": 1024,
+      "height": 1024,
+      "transparent": true,
+      "usage": "Hộp thoại xóa toàn bộ giao dịch"
+    },
+    {
+      "number": 25,
+      "path": "assets/_incoming/mascot/error_load.png",
+      "width": 1024,
+      "height": 1024,
+      "transparent": true,
+      "usage": "Lỗi tải dữ liệu"
+    },
+    {
+      "number": 26,
+      "path": "assets/_incoming/mascot/save_success.png",
+      "width": 1024,
+      "height": 1024,
+      "transparent": true,
+      "usage": "Sau khi lưu giao dịch (mới)"
+    },
+    {
+      "number": 27,
+      "path": "assets/_incoming/mascot/mood_none.png",
+      "width": 1024,
+      "height": 1024,
+      "transparent": true,
+      "usage": "Chưa đặt hạn mức"
+    },
+    {
+      "number": 28,
+      "path": "assets/_incoming/mascot/mood_safe.png",
+      "width": 1024,
+      "height": 1024,
+      "transparent": true,
+      "usage": "Tốt, dưới 75%"
+    },
+    {
+      "number": 29,
+      "path": "assets/_incoming/mascot/mood_warning.png",
+      "width": 1024,
+      "height": 1024,
+      "transparent": true,
+      "usage": "Chạm hạn mức, 75–99%"
+    },
+    {
+      "number": 30,
+      "path": "assets/_incoming/mascot/mood_exceeded.png",
+      "width": 1024,
+      "height": 1024,
+      "transparent": true,
+      "usage": "Vượt hạn mức"
+    },
+    {
+      "number": 31,
+      "path": "assets/_incoming/mascot/mood_hidden.png",
+      "width": 1024,
+      "height": 1024,
+      "transparent": true,
+      "usage": "Đang ẩn số tiền"
+    },
+    {
+      "number": 32,
+      "path": "assets/_incoming/mascot/shells.png",
+      "width": 1536,
+      "height": 1024,
+      "transparent": true,
+      "usage": "Ví tiền mặt, ví tự tạo, màn Ví của tôi"
+    },
+    {
+      "number": 33,
+      "path": "assets/_incoming/icons/sheet_1.png",
+      "width": 1024,
+      "height": 1024,
+      "transparent": true,
+      "usage": "Danh mục, tag, ví: utensils, coffee, pizza, cake, beer, house, zap, droplets, wifi"
+    },
+    {
+      "number": 34,
+      "path": "assets/_incoming/icons/sheet_2.png",
+      "width": 1024,
+      "height": 1024,
+      "transparent": true,
+      "usage": "Danh mục, tag, ví: wrench, car, bus, trainFront, bike, fuel, plane, shoppingBag, shoppingCart"
+    },
+    {
+      "number": 35,
+      "path": "assets/_incoming/icons/sheet_3.png",
+      "width": 1024,
+      "height": 1024,
+      "transparent": true,
+      "usage": "Danh mục, tag, ví: shirt, gift, smartphone, tv, camera, film, music, gamepad2, banknote"
+    },
+    {
+      "number": 36,
+      "path": "assets/_incoming/icons/sheet_4.png",
+      "width": 1024,
+      "height": 1024,
+      "transparent": true,
+      "usage": "Danh mục, tag, ví: coins, wallet, creditCard, piggyBank, trendingUp, receipt, briefcase, graduationCap, bookOpen"
+    },
+    {
+      "number": 37,
+      "path": "assets/_incoming/icons/sheet_5.png",
+      "width": 1024,
+      "height": 1024,
+      "transparent": true,
+      "usage": "Danh mục, tag, ví: heart, stethoscope, pill, dumbbell, baby, dog, scissors, sparkles, umbrella"
+    },
+    {
+      "number": 38,
+      "path": "assets/_incoming/icons/sheet_6.png",
+      "width": 1024,
+      "height": 1024,
+      "transparent": true,
+      "usage": "Danh mục, tag, ví: sun, flame, star, bookmark, tag"
+    },
+    {
+      "number": 39,
+      "path": "assets/_incoming/patterns/spirals.png",
+      "width": 1024,
+      "height": 1024,
+      "transparent": false,
+      "usage": "Nền thẻ số dư, màn chào, đầu các bảng trượt"
+    },
+    {
+      "number": 40,
+      "path": "assets/_incoming/store/feature_graphic.png",
+      "width": 1536,
+      "height": 1024,
+      "transparent": false,
+      "usage": "Google Play (tùy chọn, chưa cần để dựng app)"
+    }
+  ],
+  "extras": {
+    "icons": [
+      "extras/icons/utensils.png",
+      "extras/icons/coffee.png",
+      "extras/icons/pizza.png",
+      "extras/icons/cake.png",
+      "extras/icons/beer.png",
+      "extras/icons/house.png",
+      "extras/icons/zap.png",
+      "extras/icons/droplets.png",
+      "extras/icons/wifi.png",
+      "extras/icons/wrench.png",
+      "extras/icons/car.png",
+      "extras/icons/bus.png",
+      "extras/icons/trainFront.png",
+      "extras/icons/bike.png",
+      "extras/icons/fuel.png",
+      "extras/icons/plane.png",
+      "extras/icons/shoppingBag.png",
+      "extras/icons/shoppingCart.png",
+      "extras/icons/shirt.png",
+      "extras/icons/gift.png",
+      "extras/icons/smartphone.png",
+      "extras/icons/tv.png",
+      "extras/icons/camera.png",
+      "extras/icons/film.png",
+      "extras/icons/music.png",
+      "extras/icons/gamepad2.png",
+      "extras/icons/banknote.png",
+      "extras/icons/coins.png",
+      "extras/icons/wallet.png",
+      "extras/icons/creditCard.png",
+      "extras/icons/piggyBank.png",
+      "extras/icons/trendingUp.png",
+      "extras/icons/receipt.png",
+      "extras/icons/briefcase.png",
+      "extras/icons/graduationCap.png",
+      "extras/icons/bookOpen.png",
+      "extras/icons/heart.png",
+      "extras/icons/stethoscope.png",
+      "extras/icons/pill.png",
+      "extras/icons/dumbbell.png",
+      "extras/icons/baby.png",
+      "extras/icons/dog.png",
+      "extras/icons/scissors.png",
+      "extras/icons/sparkles.png",
+      "extras/icons/umbrella.png",
+      "extras/icons/sun.png",
+      "extras/icons/flame.png",
+      "extras/icons/star.png",
+      "extras/icons/bookmark.png",
+      "extras/icons/tag.png"
+    ],
+    "shells": [
+      "extras/shells/cream.png",
+      "extras/shells/gold.png",
+      "extras/shells/green.png",
+      "extras/shells/indigo.png",
+      "extras/shells/vermilion.png",
+      "extras/shells/white.png"
+    ],
+    "store": "extras/store/feature_graphic_1024x500.png"
+  }
+}

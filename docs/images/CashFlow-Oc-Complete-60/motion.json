@@ -1,0 +1,554 @@
+{
+  "animations": [
+    {
+      "number": 41,
+      "id": "save",
+      "path": "assets/_incoming/anim/save.png",
+      "usage": "Lưu giao dịch xong. Một lần, 0,6 giây.",
+      "width": 1024,
+      "height": 1024,
+      "transparent": true,
+      "frameWidth": 512,
+      "frameHeight": 512,
+      "columns": 2,
+      "rows": 2,
+      "frameOrder": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "frames": [
+        "extras/frames/save/1.png",
+        "extras/frames/save/2.png",
+        "extras/frames/save/3.png",
+        "extras/frames/save/4.png"
+      ],
+      "mode": "once",
+      "durationMs": 600
+    },
+    {
+      "number": 42,
+      "id": "income",
+      "path": "assets/_incoming/anim/income.png",
+      "usage": "Ghi khoản thu. Một lần, 0,8 giây.",
+      "width": 1024,
+      "height": 1024,
+      "transparent": true,
+      "frameWidth": 512,
+      "frameHeight": 512,
+      "columns": 2,
+      "rows": 2,
+      "frameOrder": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "frames": [
+        "extras/frames/income/1.png",
+        "extras/frames/income/2.png",
+        "extras/frames/income/3.png",
+        "extras/frames/income/4.png"
+      ],
+      "mode": "once",
+      "durationMs": 800
+    },
+    {
+      "number": 43,
+      "id": "expense_big",
+      "path": "assets/_incoming/anim/expense_big.png",
+      "usage": "Ghi khoản chi lớn. Một lần, 0,8 giây.",
+      "width": 1024,
+      "height": 1024,
+      "transparent": true,
+      "frameWidth": 512,
+      "frameHeight": 512,
+      "columns": 2,
+      "rows": 2,
+      "frameOrder": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "frames": [
+        "extras/frames/expense_big/1.png",
+        "extras/frames/expense_big/2.png",
+        "extras/frames/expense_big/3.png",
+        "extras/frames/expense_big/4.png"
+      ],
+      "mode": "once",
+      "durationMs": 800
+    },
+    {
+      "number": 44,
+      "id": "qr_success",
+      "path": "assets/_incoming/anim/qr_success.png",
+      "usage": "Xác nhận xong chuyển khoản VietQR. Một lần, 0,7 giây.",
+      "width": 1024,
+      "height": 1024,
+      "transparent": true,
+      "frameWidth": 512,
+      "frameHeight": 512,
+      "columns": 2,
+      "rows": 2,
+      "frameOrder": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "frames": [
+        "extras/frames/qr_success/1.png",
+        "extras/frames/qr_success/2.png",
+        "extras/frames/qr_success/3.png",
+        "extras/frames/qr_success/4.png"
+      ],
+      "mode": "once",
+      "durationMs": 700
+    },
+    {
+      "number": 45,
+      "id": "budget_set",
+      "path": "assets/_incoming/anim/budget_set.png",
+      "usage": "Lưu hạn mức. Một lần, 0,7 giây.",
+      "width": 1024,
+      "height": 1024,
+      "transparent": true,
+      "frameWidth": 512,
+      "frameHeight": 512,
+      "columns": 2,
+      "rows": 2,
+      "frameOrder": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "frames": [
+        "extras/frames/budget_set/1.png",
+        "extras/frames/budget_set/2.png",
+        "extras/frames/budget_set/3.png",
+        "extras/frames/budget_set/4.png"
+      ],
+      "mode": "once",
+      "durationMs": 700
+    },
+    {
+      "number": 46,
+      "id": "delete",
+      "path": "assets/_incoming/anim/delete.png",
+      "usage": "Xóa giao dịch. Một lần, 0,6 giây.",
+      "width": 1024,
+      "height": 1024,
+      "transparent": true,
+      "frameWidth": 512,
+      "frameHeight": 512,
+      "columns": 2,
+      "rows": 2,
+      "frameOrder": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "frames": [
+        "extras/frames/delete/1.png",
+        "extras/frames/delete/2.png",
+        "extras/frames/delete/3.png",
+        "extras/frames/delete/4.png"
+      ],
+      "mode": "once",
+      "durationMs": 600
+    },
+    {
+      "number": 47,
+      "id": "photo",
+      "path": "assets/_incoming/anim/photo.png",
+      "usage": "Đính kèm ảnh hóa đơn. Một lần, 0,6 giây.",
+      "width": 1024,
+      "height": 1024,
+      "transparent": true,
+      "frameWidth": 512,
+      "frameHeight": 512,
+      "columns": 2,
+      "rows": 2,
+      "frameOrder": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "frames": [
+        "extras/frames/photo/1.png",
+        "extras/frames/photo/2.png",
+        "extras/frames/photo/3.png",
+        "extras/frames/photo/4.png"
+      ],
+      "mode": "once",
+      "durationMs": 600
+    },
+    {
+      "number": 48,
+      "id": "pin",
+      "path": "assets/_incoming/anim/pin.png",
+      "usage": "Gắn vị trí. Một lần, 0,6 giây.",
+      "width": 1024,
+      "height": 1024,
+      "transparent": true,
+      "frameWidth": 512,
+      "frameHeight": 512,
+      "columns": 2,
+      "rows": 2,
+      "frameOrder": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "frames": [
+        "extras/frames/pin/1.png",
+        "extras/frames/pin/2.png",
+        "extras/frames/pin/3.png",
+        "extras/frames/pin/4.png"
+      ],
+      "mode": "once",
+      "durationMs": 600
+    },
+    {
+      "number": 49,
+      "id": "write",
+      "path": "assets/_incoming/anim/write.png",
+      "usage": "Đọc câu nói và điền sẵn vào form. Lặp đến khi xong.",
+      "width": 1024,
+      "height": 1024,
+      "transparent": true,
+      "frameWidth": 512,
+      "frameHeight": 512,
+      "columns": 2,
+      "rows": 2,
+      "frameOrder": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "frames": [
+        "extras/frames/write/1.png",
+        "extras/frames/write/2.png",
+        "extras/frames/write/3.png",
+        "extras/frames/write/4.png"
+      ],
+      "mode": "loop",
+      "durationMs": null
+    },
+    {
+      "number": 50,
+      "id": "recurring",
+      "path": "assets/_incoming/anim/recurring.png",
+      "usage": "Giao dịch định kỳ tự ghi. Một lần, 0,8 giây.",
+      "width": 1024,
+      "height": 1024,
+      "transparent": true,
+      "frameWidth": 512,
+      "frameHeight": 512,
+      "columns": 2,
+      "rows": 2,
+      "frameOrder": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "frames": [
+        "extras/frames/recurring/1.png",
+        "extras/frames/recurring/2.png",
+        "extras/frames/recurring/3.png",
+        "extras/frames/recurring/4.png"
+      ],
+      "mode": "once",
+      "durationMs": 800
+    },
+    {
+      "number": 51,
+      "id": "sync",
+      "path": "assets/_incoming/anim/sync.png",
+      "usage": "Đang đồng bộ email/thông báo. Lặp đến khi xong.",
+      "width": 1024,
+      "height": 1024,
+      "transparent": true,
+      "frameWidth": 512,
+      "frameHeight": 512,
+      "columns": 2,
+      "rows": 2,
+      "frameOrder": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "frames": [
+        "extras/frames/sync/1.png",
+        "extras/frames/sync/2.png",
+        "extras/frames/sync/3.png",
+        "extras/frames/sync/4.png"
+      ],
+      "mode": "loop",
+      "durationMs": null
+    },
+    {
+      "number": 52,
+      "id": "import",
+      "path": "assets/_incoming/anim/import.png",
+      "usage": "Nhập/xuất dữ liệu CSV. Lặp đến khi xong.",
+      "width": 1024,
+      "height": 1024,
+      "transparent": true,
+      "frameWidth": 512,
+      "frameHeight": 512,
+      "columns": 2,
+      "rows": 2,
+      "frameOrder": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "frames": [
+        "extras/frames/import/1.png",
+        "extras/frames/import/2.png",
+        "extras/frames/import/3.png",
+        "extras/frames/import/4.png"
+      ],
+      "mode": "loop",
+      "durationMs": null
+    },
+    {
+      "number": 53,
+      "id": "walk",
+      "path": "assets/_incoming/anim/walk.png",
+      "usage": "Màn chào, đang tải dữ liệu. Lặp đến khi xong.",
+      "width": 1024,
+      "height": 1024,
+      "transparent": true,
+      "frameWidth": 512,
+      "frameHeight": 512,
+      "columns": 2,
+      "rows": 2,
+      "frameOrder": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "frames": [
+        "extras/frames/walk/1.png",
+        "extras/frames/walk/2.png",
+        "extras/frames/walk/3.png",
+        "extras/frames/walk/4.png"
+      ],
+      "mode": "loop",
+      "durationMs": null
+    },
+    {
+      "number": 54,
+      "id": "unlock",
+      "path": "assets/_incoming/anim/unlock.png",
+      "usage": "Mở khóa app. Một lần, 0,6 giây.",
+      "width": 1024,
+      "height": 1024,
+      "transparent": true,
+      "frameWidth": 512,
+      "frameHeight": 512,
+      "columns": 2,
+      "rows": 2,
+      "frameOrder": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "frames": [
+        "extras/frames/unlock/1.png",
+        "extras/frames/unlock/2.png",
+        "extras/frames/unlock/3.png",
+        "extras/frames/unlock/4.png"
+      ],
+      "mode": "once",
+      "durationMs": 600
+    },
+    {
+      "number": 55,
+      "id": "hide",
+      "path": "assets/_incoming/anim/hide.png",
+      "usage": "Ẩn hoặc hiện số tiền (chạy ngược khi hiện). Một lần, 0,3 giây.",
+      "width": 1024,
+      "height": 1024,
+      "transparent": true,
+      "frameWidth": 512,
+      "frameHeight": 512,
+      "columns": 2,
+      "rows": 2,
+      "frameOrder": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "frames": [
+        "extras/frames/hide/1.png",
+        "extras/frames/hide/2.png",
+        "extras/frames/hide/3.png",
+        "extras/frames/hide/4.png"
+      ],
+      "mode": "once",
+      "durationMs": 300,
+      "showAmountOrder": [
+        4,
+        3,
+        2,
+        1
+      ]
+    },
+    {
+      "number": 56,
+      "id": "swap_shell",
+      "path": "assets/_incoming/anim/swap_shell.png",
+      "usage": "Đổi ví. Một lần, 0,7 giây.",
+      "width": 1024,
+      "height": 1024,
+      "transparent": true,
+      "frameWidth": 512,
+      "frameHeight": 512,
+      "columns": 2,
+      "rows": 2,
+      "frameOrder": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "frames": [
+        "extras/frames/swap_shell/1.png",
+        "extras/frames/swap_shell/2.png",
+        "extras/frames/swap_shell/3.png",
+        "extras/frames/swap_shell/4.png"
+      ],
+      "mode": "once",
+      "durationMs": 700
+    },
+    {
+      "number": 57,
+      "id": "idle",
+      "path": "assets/_incoming/anim/idle.png",
+      "usage": "Đứng cạnh số dư ở Tổng quan. Mỗi 8–15 giây một lần.",
+      "width": 1024,
+      "height": 1024,
+      "transparent": true,
+      "frameWidth": 512,
+      "frameHeight": 512,
+      "columns": 2,
+      "rows": 2,
+      "frameOrder": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "frames": [
+        "extras/frames/idle/1.png",
+        "extras/frames/idle/2.png",
+        "extras/frames/idle/3.png",
+        "extras/frames/idle/4.png"
+      ],
+      "mode": "interval",
+      "durationMs": null,
+      "intervalMs": [
+        8000,
+        15000
+      ]
+    },
+    {
+      "number": 58,
+      "id": "crack",
+      "path": "assets/_incoming/anim/crack.png",
+      "usage": "Chạm rồi vượt hạn mức. Một lần, 0,8 giây.",
+      "width": 1024,
+      "height": 1024,
+      "transparent": true,
+      "frameWidth": 512,
+      "frameHeight": 512,
+      "columns": 2,
+      "rows": 2,
+      "frameOrder": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "frames": [
+        "extras/frames/crack/1.png",
+        "extras/frames/crack/2.png",
+        "extras/frames/crack/3.png",
+        "extras/frames/crack/4.png"
+      ],
+      "mode": "once",
+      "durationMs": 800
+    },
+    {
+      "number": 59,
+      "id": "celebrate",
+      "path": "assets/_incoming/anim/celebrate.png",
+      "usage": "Hết tháng vẫn trong hạn mức (mới). Một lần, 1 giây.",
+      "width": 1024,
+      "height": 1024,
+      "transparent": true,
+      "frameWidth": 512,
+      "frameHeight": 512,
+      "columns": 2,
+      "rows": 2,
+      "frameOrder": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "frames": [
+        "extras/frames/celebrate/1.png",
+        "extras/frames/celebrate/2.png",
+        "extras/frames/celebrate/3.png",
+        "extras/frames/celebrate/4.png"
+      ],
+      "mode": "once",
+      "durationMs": 1000
+    },
+    {
+      "number": 60,
+      "id": "reconnect",
+      "path": "assets/_incoming/anim/reconnect.png",
+      "usage": "Bấm Thử lại khi lỗi tải dữ liệu. Một lần, 0,6 giây.",
+      "width": 1024,
+      "height": 1024,
+      "transparent": true,
+      "frameWidth": 512,
+      "frameHeight": 512,
+      "columns": 2,
+      "rows": 2,
+      "frameOrder": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "frames": [
+        "extras/frames/reconnect/1.png",
+        "extras/frames/reconnect/2.png",
+        "extras/frames/reconnect/3.png",
+        "extras/frames/reconnect/4.png"
+      ],
+      "mode": "once",
+      "durationMs": 600
+    }
+  ]
+}
